@@ -264,21 +264,24 @@ def fit_keys(metric: str, fractions: list[float], values: list[float]) -> Fit:
 
 def _allow_for_unknown_shape(fit: Fit, fractions: list[float], values: list[float]) -> None:
     """The SQL does not say how the output grows, so three points on a neat curve prove little: a fixed part plus
-    a growing part (UNION ALL) and a part that levels off (EXISTS) look alike at 10%. Read the rungs both as a
-    curve and as a straight line from the last two, cover both, and never call it `high`."""
+    a growing part (UNION ALL) and a part that levels off (EXISTS) look alike at 10%. Read the rungs as a curve, as
+    a straight line from the last two and as a count that levels off; cover all of them, and never call it `high`."""
     if fit.value is None or fit.high is None or fit.low is None or len(values) < 2 or not values[-1]:
         return
     slope = (values[-1] - values[-2]) / (fractions[-1] - fractions[-2])
     line = values[-1] + max(0.0, slope) * (1 - fractions[-1])
+    readings = [fit.value, line]
+    if len(values) >= 3 and (fit.exponent or 0.0) < 1:
+        readings.append(_even_rest(fractions[-3:], values[-3:]))
     lo, hi = BANDS["medium"]
-    fit.low = min(fit.low, min(fit.value, line) * lo)
-    fit.high = max(fit.high, max(fit.value, line) * hi)
+    fit.low = min(fit.low, min(readings) * lo)
+    fit.high = max(fit.high, max(readings) * hi)
     if (fit.exponent or 0.0) < 1:      # above 1 the curve is the one that sees the growth
-        fit.value = math.sqrt(fit.value * line)
+        fit.value = math.sqrt(min(readings) * max(readings))
     label = confidence_of(fit.low, fit.high)
     fit.confidence = "medium" if label == fit.confidence == "medium" else "low"
-    fit.notes.append("The SQL does not show how the output grows with the data, so the range covers both a curve and "
-                     "a straight line through the rungs.")
+    fit.notes.append("The SQL does not show how the output grows with the data, so the range covers a curve, "
+                     "a straight line and a count that levels off.")
 
 
 def fit_output_rows(fractions: list[float], values: list[float], kind: str, limit: int | None = None,

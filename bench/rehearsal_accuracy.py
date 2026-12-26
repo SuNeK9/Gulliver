@@ -120,7 +120,7 @@ def queries(rows: int, cfg: dict) -> list[tuple[str, str]]:
                             "group by user_id"),
             ("month groups", "select date_trunc('month', day) as m, user_id % 50 as b, count(*) from events group by 1, 2"),
             ("skewed distinct", "select distinct skewed_id, kind from events where amount < 50"),
-            ("range join", "select e.event_id from events e join users u on u.user_id between e.user_id and e.user_id + 2"),
+            ("join on an expression", "select e.event_id from events e join users u on u.user_id % 500 = e.kind"),
         ]
     return out
 
