@@ -15,10 +15,11 @@ from typing import Any
 from . import __version__, cancel, guard
 from .config import ConfigError, Connection, Settings
 from .engines import Engine, EngineError, TableInfo, dialect_for, get_engine
-from .extrapolate import BANDS, Fit, fit_power_law, overall_confidence
+from .extrapolate import BANDS, Fit, fit_output_rows, fit_power_law, overall_confidence
 from .lint import Finding, _has_aggregation, _outer_select, lint, summarize
 from .sampling import sample_query, sampling_tree
 from .security import policy_for
+from .shape import output_shape
 from .sqlsafety import SYNTAX_ERROR_NEXT_STEP, Statement, base_tables, classify, table_ref
 from .store import Store
 
@@ -331,7 +332,10 @@ def _lower_confidence(fit: Fit, to: str | None = None) -> None:
         return
     fit.confidence = target
     lo, hi = BANDS[target]
-    fit.low, fit.high = fit.value * lo, fit.value * hi
+    if fit.method == "counting":     # its range is a real counting error: only ever widen it
+        fit.low, fit.high = min(fit.low or 0.0, fit.value * lo), max(fit.high or 0.0, fit.value * hi)
+    else:
+        fit.low, fit.high = fit.value * lo, fit.value * hi
 
 
 def _repeated_tables(statement: Statement, dialect: str, only: set[str] | None) -> dict[str, int]:
@@ -484,9 +488,11 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
         return result
 
     fs = [r["fraction"] for r in rungs]
+    shape = output_shape(statement.select, dialect, only, first_only=(sample == "largest"))
     fits: list[Fit] = [
         fit_power_law("runtime_s", fs, [r["elapsed_s"] for r in rungs], offset=baseline),
-        fit_power_law("output_rows", fs, [r["output_rows"] for r in rungs]),
+        fit_output_rows(fs, [r["output_rows"] for r in rungs], shape.kind, shape.limit, shape.joins,
+                        row_sample=(chosen == "bernoulli")),
     ]
     if any(r["bytes"] for r in rungs):
         fits.append(fit_power_law("bytes", fs, [r["bytes"] for r in rungs]))
@@ -521,7 +527,8 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
     rows_fit = by_name["output_rows"]
     outer = _outer_select(statement.select)
     capped = False
-    if outer is not None and _has_aggregation(outer) and rows_fit.value is not None:
+    if (outer is not None and _has_aggregation(outer) and rows_fit.value is not None
+            and rows_fit.method == "power_law"):
         observed = max(r["output_rows"] for r in rungs)
         cap = max(observed, full_estimate.rows or 0)
         if cap and rows_fit.value > cap * 1.5:
@@ -544,16 +551,20 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
                                   "so a join between them grows with fraction^2 (exponent ~2) and the noise of both "
                                   "samples multiplies; the default --sample largest gives a tighter range.")
             for fit in (rows_fit, runtime_fit):
-                _lower_confidence(fit, "low")
+                if fit.method == "power_law":
+                    _lower_confidence(fit, "low")
 
     sampled_rows = (largest_rows or 0) * rungs[0]["fraction"]
     # flat or capped (grouped) results need few rows; growing ones do not
     flat = capped or (rows_fit.exponent is not None and rows_fit.exponent < 0.3)
     if largest_rows and sampled_rows < FEW_SAMPLED_ROWS and not flat:
-        rows_fit.notes.append(f"The smallest rung read only about {sampled_rows:,.0f} rows of the sampled table; "
-                              "with so few rows a skewed key makes the curve noisy, so the range is wider.")
-        for fit in (rows_fit, runtime_fit):
-            _lower_confidence(fit)
+        # a plain count or a number of groups already carries its own error; a curve or a fan-out join does not
+        noisy = rows_fit.method == "power_law" or (rows_fit.method == "counting" and shape.joins)
+        if noisy:
+            rows_fit.notes.append(f"The smallest rung read only about {sampled_rows:,.0f} rows of the sampled table; "
+                                  "with so few rows a skewed key makes the curve noisy, so the range is wider.")
+            _lower_confidence(rows_fit)
+        _lower_confidence(runtime_fit)
 
     predictions = {f.metric: f.as_dict() for f in fits}
     # money: exact dry-run bytes beat extrapolated bytes; otherwise use the engine's cost model
@@ -574,6 +585,9 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
 
     reasons: list[str] = []
     warn: list[str] = []
+    if not rows_fit.reliable:
+        confidence = "low"
+        warn.append("the number of output rows cannot be extrapolated from a sample: " + rows_fit.notes[0])
     if runtime_fit.value is not None and runtime_fit.value > budget.max_runtime_s:
         reasons.append(f"predicted runtime {runtime_fit.value:,.0f}s is over the limit {budget.max_runtime_s:,.0f}s")
     if cost_pred["value"] is not None and cost_pred["value"] > budget.max_query_usd:

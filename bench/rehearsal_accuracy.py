@@ -8,7 +8,8 @@ for the truth and compares. Two splits use different data, different constants a
 tuned on `dev` only, `test` is for reporting. Everything is local, seeded and free.
 
 Reported per category:
-  cover     share of cases where low <= truth <= high (the range did its job)
+  refused   cases where Gulliver said the rows cannot be predicted from a sample (left out of the columns below)
+  cover     share of the other cases where low <= truth <= high (the range did its job)
   high_cov  the same, only for predictions that said "high" confidence
   med_err   median of |predicted - truth| / truth, on cases with truth > 0
   p95_err   95th percentile of the same
@@ -32,7 +33,7 @@ SPLITS = {
             "rare": [4000, 25_000], "common": [3, 40], "keys": [0.02, 0.3], "having": 40, "limit": 100},
     "test": {"salt": 1009, "sizes": [80_000, 400_000, 1_500_000], "seeds": [11, 12, 13, 14, 15, 16, 17],
              "rare": [2500, 9000, 40_000], "common": [2, 15, 120], "keys": [0.01, 0.1, 0.5], "having": 30,
-             "limit": 250},
+             "limit": 250, "extra": True},
 }
 
 
@@ -79,15 +80,37 @@ def queries(rows: int, cfg: dict) -> list[tuple[str, str]]:
     out.append(("skewed groups", "select skewed_id, count(*) from events group by skewed_id"))
     out.append(("having", f"select user_id, count(*) from events group by user_id having count(*) > {cfg['having']}"))
     out.append(("limit", f"select event_id from events where kind = 2 order by amount desc limit {cfg['limit']}"))
+    if cfg.get("extra"):     # forms that the dev split does not have, so nothing could be tuned on them
+        out += [
+            ("two-column groups", "select user_id, kind, count(*) from events group by user_id, kind"),
+            ("two-column groups", "select day, kind, sum(amount) from events where r % 3 = 0 group by day, kind"),
+            ("left join", "select e.event_id, u.user_id from events e left join users u "
+                          "on e.user_id = u.user_id and u.country_id < 50"),
+            ("right side of left join", "select u.user_id, e.event_id from users u left join events e "
+                                        "on e.user_id = u.user_id and e.kind = 4"),
+            ("anti join", "select e.event_id from events e where not exists "
+                          "(select 1 from users u where u.user_id = e.user_id and u.country_id < 100)"),
+            ("users with an event", "select user_id from users u where exists "
+                                    "(select 1 from events e where e.user_id = u.user_id and e.kind = 0)"),
+            ("cte filter", "with c as (select event_id, amount, kind from events where amount > 90) "
+                           "select event_id from c where kind in (1, 2)"),
+            ("latest row per key", "select * from (select *, row_number() over (partition by user_id "
+                                   "order by event_id desc) as rn from events) where rn = 1"),
+            ("union all", "select event_id from events where kind = 1 union all select user_id from users"),
+            ("one number", "select count(*), sum(amount) from events where kind = 3"),
+            ("groups of a join", "select u.country_id, count(*) from events e join users u using (user_id) group by 1"),
+        ]
     return out
 
 
 def summarize(cases: list[dict]) -> dict:
+    total, cases = len(cases), [c for c in cases if c["predicted"] is not None]
     errors = sorted(abs(c["predicted"] - c["truth"]) / c["truth"] for c in cases
-                    if c["truth"] and c["predicted"] is not None)
+                    if c["truth"])
     sure = [c for c in cases if c["confidence"] == "high"]
     widths = [c["high"] / c["low"] for c in cases if c["low"] and c["high"]]
-    return {"cases": len(cases), "cover": sum(c["hit"] for c in cases) / len(cases),
+    return {"cases": total, "refused": total - len(cases),
+            "cover": sum(c["hit"] for c in cases) / len(cases) if cases else None,
             "said_high": len(sure), "high_cov": sum(c["hit"] for c in sure) / len(sure) if sure else None,
             "med_err": statistics.median(errors) if errors else None,
             "p95_err": errors[min(len(errors) - 1, math.ceil(0.95 * len(errors)) - 1)] if errors else None,
@@ -115,6 +138,8 @@ def measure(split: str) -> list[dict]:
                     if pred is None:
                         raise SystemExit(f"no prediction: {res.get('error') or res.get('next_step')}\n{sql}")
                     low, high = pred["low"], pred["high"]
+                    if high is None:         # no upper end given: only the value itself can be right
+                        high = pred["value"]
                     cases.append({"rows": rows, "category": category, "sql": sql, "seed": seed, "truth": truth,
                                   "predicted": pred["value"], "low": low, "high": high,
                                   "confidence": pred["confidence"],
@@ -134,13 +159,14 @@ def main() -> None:
         return
     groups = {c["category"]: [x for x in cases if x["category"] == c["category"]] for c in cases}
     print(f"split {args.split}: {len(cases)} rehearsals\n")
-    print("| Category | Cases | In range | Said high | High in range | Median error | p95 error | Width |")
-    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
+    print("| Category | Cases | Refused | In range | Said high | High in range | Median error | p95 error | Width |")
+    print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     for name, group in [*groups.items(), ("all", cases)]:
         s = summarize(group)
         pct = [f"{s[k]:.1%}" if s[k] is not None else "-" for k in ("cover", "high_cov", "med_err", "p95_err")]
         width = f"x{s['width']:.1f}" if s["width"] else "-"
-        print(f"| {name} | {s['cases']} | {pct[0]} | {s['said_high']} | {pct[1]} | {pct[2]} | {pct[3]} | {width} |")
+        cells = [name, s["cases"], s["refused"], pct[0], s["said_high"], *pct[1:], width]
+        print("| " + " | ".join(str(c) for c in cells) + " |")
 
 
 if __name__ == "__main__":
