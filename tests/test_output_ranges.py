@@ -74,6 +74,15 @@ def test_one_or_two_rungs_still_give_an_answer():
         assert fit.low <= fit.value <= fit.high
 
 
+def test_unknown_growth_is_never_high_and_covers_a_fixed_part_plus_a_growing_part():
+    values = [20_000 + 80_000 * f for f in LADDER]        # UNION ALL of a full table and a sampled one: 100,000
+    fit = fit_output_rows(LADDER, values, "unknown")
+    assert fit.low <= 100_000 <= fit.high and fit.confidence != "high"
+    levelling = [10_000 * (1 - (1 - f) ** 15) for f in LADDER]     # EXISTS with 15 matches per row: 10,000
+    fit = fit_output_rows(LADDER, levelling, "unknown")
+    assert fit.low <= 10_000 <= fit.high and fit.confidence != "high"
+
+
 def test_limit_caps_every_prediction():
     full = fit_output_rows(LADDER, [100, 100, 100], "linear", limit=100)
     assert (full.value, full.low, full.high, full.confidence) == (100, 100, 100, "high")

@@ -226,7 +226,8 @@ def fit_keys(metric: str, fractions: list[float], values: list[float]) -> Fit:
         high = poisson_range(values[-1])[1] / f
         value = min(high, max(seen, values[-1] / f if len(values) < 2 else fit_power_law(metric, fractions,
                                                                                        values).value or 0.0))
-        return Fit(metric, value, seen, high, None, confidence_of(seen, high), len(values), method="key_growth",
+        exponent = fit_power_law(metric, fractions, values).exponent
+        return Fit(metric, value, seen, high, exponent, confidence_of(seen, high), len(values), method="key_growth",
                    notes=["Too few keys or rungs to see how the number of groups levels off."])
     noise = [max(v, 1.0) * 1.0 + (0.004 * v) ** 2 for v in values]
     curves: list[tuple[float, float]] = []       # (misfit, prediction)
@@ -261,6 +262,25 @@ def fit_keys(metric: str, fractions: list[float], values: list[float]) -> Fit:
                method="key_growth")
 
 
+def _allow_for_unknown_shape(fit: Fit, fractions: list[float], values: list[float]) -> None:
+    """The SQL does not say how the output grows, so three points on a neat curve prove little: a fixed part plus
+    a growing part (UNION ALL) and a part that levels off (EXISTS) look alike at 10%. Read the rungs both as a
+    curve and as a straight line from the last two, cover both, and never call it `high`."""
+    if fit.value is None or fit.high is None or fit.low is None or len(values) < 2 or not values[-1]:
+        return
+    slope = (values[-1] - values[-2]) / (fractions[-1] - fractions[-2])
+    line = values[-1] + max(0.0, slope) * (1 - fractions[-1])
+    lo, hi = BANDS["medium"]
+    fit.low = min(fit.low, min(fit.value, line) * lo)
+    fit.high = max(fit.high, max(fit.value, line) * hi)
+    if (fit.exponent or 0.0) < 1:      # above 1 the curve is the one that sees the growth
+        fit.value = math.sqrt(fit.value * line)
+    label = confidence_of(fit.low, fit.high)
+    fit.confidence = "medium" if label == fit.confidence == "medium" else "low"
+    fit.notes.append("The SQL does not show how the output grows with the data, so the range covers both a curve and "
+                     "a straight line through the rungs.")
+
+
 def fit_output_rows(fractions: list[float], values: list[float], kind: str, limit: int | None = None,
                     joins: bool = False, row_sample: bool = True) -> Fit:
     """Predict the output rows of the full run from the rungs and the shape of the query.
@@ -290,6 +310,8 @@ def fit_output_rows(fractions: list[float], values: list[float], kind: str, limi
                 fit.high = max(fit.high or 0.0, fit.value * high / values[-1])
                 fit.confidence = min(fit.confidence, confidence_of(fit.low, fit.high),
                                      key=["none", "low", "medium", "high"].index)
+        if kind == "unknown":
+            _allow_for_unknown_shape(fit, fractions, values)
     if limit is not None:
         if fit.value is None:
             fit.low, fit.high = 0.0, float(limit)

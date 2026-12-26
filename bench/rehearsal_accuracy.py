@@ -33,7 +33,11 @@ SPLITS = {
             "rare": [4000, 25_000], "common": [3, 40], "keys": [0.02, 0.3], "having": 40, "limit": 100},
     "test": {"salt": 1009, "sizes": [80_000, 400_000, 1_500_000], "seeds": [11, 12, 13, 14, 15, 16, 17],
              "rare": [2500, 9000, 40_000], "common": [2, 15, 120], "keys": [0.01, 0.1, 0.5], "having": 30,
-             "limit": 250, "extra": True},
+             "limit": 250, "extra": "test"},
+    # made after `test` had been looked at once and had shown that UNION ALL and EXISTS were still too sure
+    "fresh": {"salt": 50_021, "sizes": [60_000, 300_000, 2_000_000], "seeds": [21, 22, 23, 24, 25],
+              "rare": [3300, 15_000], "common": [4, 60], "keys": [0.04, 0.2], "having": 25, "limit": 40,
+              "extra": "fresh"},
 }
 
 
@@ -80,7 +84,7 @@ def queries(rows: int, cfg: dict) -> list[tuple[str, str]]:
     out.append(("skewed groups", "select skewed_id, count(*) from events group by skewed_id"))
     out.append(("having", f"select user_id, count(*) from events group by user_id having count(*) > {cfg['having']}"))
     out.append(("limit", f"select event_id from events where kind = 2 order by amount desc limit {cfg['limit']}"))
-    if cfg.get("extra"):     # forms that the dev split does not have, so nothing could be tuned on them
+    if cfg.get("extra") == "test":     # forms that the dev split does not have, so nothing could be tuned on them
         out += [
             ("two-column groups", "select user_id, kind, count(*) from events group by user_id, kind"),
             ("two-column groups", "select day, kind, sum(amount) from events where r % 3 = 0 group by day, kind"),
@@ -99,6 +103,24 @@ def queries(rows: int, cfg: dict) -> list[tuple[str, str]]:
             ("union all", "select event_id from events where kind = 1 union all select user_id from users"),
             ("one number", "select count(*), sum(amount) from events where kind = 3"),
             ("groups of a join", "select u.country_id, count(*) from events e join users u using (user_id) group by 1"),
+        ]
+    if cfg.get("extra") == "fresh":
+        out += [
+            ("union all", "select event_id, kind from events where kind < 3 union all "
+                          "select user_id, country_id from users where country_id < 100"),
+            ("users with an event", "select u.user_id from users u where u.user_id in "
+                                    "(select user_id from events where kind in (1, 2, 3))"),
+            ("users without an event", "select user_id from users u where not exists "
+                                       "(select 1 from events e where e.user_id = u.user_id and e.kind < 2)"),
+            ("full join", "select u.user_id, e.event_id from users u full join events e "
+                          "on e.user_id = u.user_id and e.kind = 7"),
+            ("groups of groups", "select n, count(*) from (select user_id, count(*) as n from events group by user_id) "
+                                 "group by n"),
+            ("inner limit", "select user_id, count(*) from (select user_id from events where kind = 5 limit 3000) "
+                            "group by user_id"),
+            ("month groups", "select date_trunc('month', day) as m, user_id % 50 as b, count(*) from events group by 1, 2"),
+            ("skewed distinct", "select distinct skewed_id, kind from events where amount < 50"),
+            ("range join", "select e.event_id from events e join users u on u.user_id between e.user_id and e.user_id + 2"),
         ]
     return out
 
