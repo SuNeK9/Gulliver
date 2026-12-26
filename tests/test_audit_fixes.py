@@ -439,7 +439,7 @@ def test_top_skips_negative_numbers_with_a_note(settings, tmp_path):
     r = workload.top(settings, path=str(path), analyze=0)
     assert r["status"] in ("ok", "warn")
     assert any("2 row(s) skipped: negative" in n for n in r["notes"])
-    text = json.dumps(r)
+    text = json.dumps({k: v for k, v in r.items() if k != "path"})    # a temp folder can be called pytest-9
     assert '"calls": 7' in text and "-9" not in text and "-3" not in text
     path.write_text('query,calls\n"select 1",-1\n', encoding="utf-8")
     bad = workload.top(settings, path=str(path))
