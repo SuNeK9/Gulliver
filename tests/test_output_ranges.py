@@ -83,6 +83,11 @@ def test_unknown_growth_is_never_high_and_covers_a_fixed_part_plus_a_growing_par
     assert fit.low <= 10_000 <= fit.high and fit.confidence != "high"
 
 
+def test_output_that_shrinks_with_more_data_can_end_anywhere_below_the_last_rung():
+    fit = fit_output_rows(LADDER, [2905, 2710, 2197], "unknown")      # NOT EXISTS: 92 rows are left at 100%
+    assert fit.low <= 92 <= fit.high == 2197 and fit.confidence == "low"
+
+
 def test_limit_caps_every_prediction():
     full = fit_output_rows(LADDER, [100, 100, 100], "linear", limit=100)
     assert (full.value, full.low, full.high, full.confidence) == (100, 100, 100, "high")

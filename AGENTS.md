@@ -136,6 +136,11 @@ Reasons that come with a status:
 `exponent` near 1 means it grows with the data; above 1.3 means it grows faster (with `sample=all`, a join that
 multiplies rows). In the default mode a join that multiplies rows shows up as a warning "the query multiplies rows".
 `confidence` is `high`, `medium` or `low`. Treat `low` as a rough range, not a number.
+`prediction.output_rows.method` says what the row prediction rests on: `counting` (rows really counted), `key_growth`
+(groups that level off), `fixed`, `power_law` (a fitted curve) or `none`. With `reliable: false` the `value` is null:
+the query keeps or drops whole groups (`HAVING`, `QUALIFY`, a filter on a window function) and a sample cannot tell
+how many pass. Do not make up a number; if the count matters, run the query inside the budget. A `value` of 0 with a
+`high` above 0 means nothing was found in the sample, not that nothing is there.
 
 ## Rules you cannot change
 

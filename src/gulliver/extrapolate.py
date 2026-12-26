@@ -268,6 +268,12 @@ def _allow_for_unknown_shape(fit: Fit, fractions: list[float], values: list[floa
     a straight line from the last two and as a count that levels off; cover all of them, and never call it `high`."""
     if fit.value is None or fit.high is None or fit.low is None or len(values) < 2 or not values[-1]:
         return
+    if values[-1] + Z * math.sqrt(values[-1] + values[0]) < values[0]:
+        fit.low, fit.high, fit.confidence = 0.0, float(values[-1]), "low"
+        fit.value = min(fit.value, fit.high)
+        fit.notes.append("The output gets smaller as more data is read (for example NOT EXISTS): the full run returns "
+                         "at most what the largest rung did, and possibly nothing.")
+        return
     slope = (values[-1] - values[-2]) / (fractions[-1] - fractions[-2])
     line = values[-1] + max(0.0, slope) * (1 - fractions[-1])
     readings = [fit.value, line]

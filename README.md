@@ -449,11 +449,27 @@ Each rung measures runtime, output rows and (where the engine reports it) bytes.
 `metric = a * fraction^k` in log-log space and reads off the value at 100%.
 
 - `k ≈ 1`: grows with the data (scans, filters, key joins against a full table).
-- `k ≈ 0`: flat (aggregations). Group counts saturate, so grouped results are capped by what was observed and the planner estimate.
+- `k ≈ 0`: flat (aggregations). Group counts level off; see output rows below.
 - `k > 1.3`: grows faster than the data: a big sort, or (with `--sample all`) a join between two sampled sides that multiplies rows. Flagged. In the default mode a multiplying join keeps `k ≈ 1` and is flagged by size instead: output much larger than the biggest input table.
 
 Runtime first subtracts the fixed per-query overhead (measured with `SELECT 1`). Confidence is `high`, `medium`
 or `low`, with a range of x0.7-1.5, x0.5-2 or x0.25-4. After a real run, the receipt shows predicted vs actual.
+
+**Output rows** do better than a curve when the SQL itself says how they grow (`prediction.output_rows.method`):
+
+- `counting`: scans, filters and joins to a complete table. The range is the counting error of the rows that were
+  really seen, so 16 matches give a wide range and 10,000 a tight one. No matches is not "zero rows": the range
+  says how many could still be there.
+- `key_growth`: `GROUP BY` and `DISTINCT`. Every curve that explains the rungs counts, bounded by the groups already
+  seen and by the last measured slope.
+- `fixed`: one row for an aggregate without `GROUP BY`, or a `LIMIT` that a sample already fills.
+- `none` with `reliable: false`: `HAVING`, `QUALIFY` or a filter on a window function. A sample cannot tell how many
+  groups pass, so Gulliver says that instead of guessing.
+- `power_law`: everything else. When the SQL does not show how the output grows, it is never called `high`.
+
+Measured on 1,146 held-out rehearsals: Gulliver declined 57, and in 95% of the others the true row count was inside
+the range (0.6.4: 67% of all).
+Method, weak spots and how to rerun it: [BENCHMARKS.md](BENCHMARKS.md).
 
 Use `gulliver calibration --days 30 -c NAME` to see how often the recorded ranges covered real rows,
 runtime and cost at each confidence level. Omit `-c` to include every connection. The window includes
@@ -1066,8 +1082,8 @@ with `--json`, or `gulliver tools --format openai|gemini` for function calling. 
 `status` and a `next_step`, so smaller models can follow the loop too.
 
 **How accurate is the prediction?**
-It is a growth curve fitted on three samples, so it comes with a confidence level and a range (x0.7-1.5 when
-confidence is high, up to x0.25-4 when it is low). On BigQuery the money estimate uses the exact dry-run bytes of the
+It is extrapolated from three samples, so it comes with a confidence level and a range. Output rows get a range
+from what was counted ([measured accuracy](BENCHMARKS.md)); runtime uses a fitted curve (x0.7-1.5 when confidence is high, up to x0.25-4 when it is low). On BigQuery the money estimate uses the exact dry-run bytes of the
 full query. After a real run, the receipt shows predicted versus actual. Joins and skewed data can grow faster than
 the data; Gulliver flags that (growth exponent above 1.3) instead of hiding it.
 
