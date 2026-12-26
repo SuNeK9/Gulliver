@@ -23,21 +23,30 @@ from .sqlsafety import classify, sql_fingerprint
 MAX_COLUMNS = 30          # columns profiled per call (the rest are listed in columns_omitted)
 MAX_TOP_K = 20
 MAX_BINS = 50
-_FLOAT_TYPE = {"duckdb": "DOUBLE", "postgres": "DOUBLE PRECISION", "bigquery": "FLOAT64", "snowflake": "DOUBLE"}
+_FLOAT_TYPE = {"duckdb": "DOUBLE", "postgres": "DOUBLE PRECISION", "bigquery": "FLOAT64", "snowflake": "DOUBLE",
+               "clickhouse": "Float64"}
 _NUMERIC = ("TINYINT", "SMALLINT", "INTEGER", "INT", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER",
-            "UBIGINT", "UHUGEINT", "DECIMAL", "NUMERIC", "DOUBLE", "FLOAT", "REAL", "NUMBER")
+            "UBIGINT", "UHUGEINT", "UINT", "DECIMAL", "NUMERIC", "DOUBLE", "FLOAT", "REAL", "NUMBER")
 _OPAQUE = ("STRUCT", "MAP", "LIST", "ARRAY", "JSON", "BLOB", "BYTEA", "BYTES", "VARIANT", "OBJECT", "UNION",
-           "GEOGRAPHY", "GEOMETRY", "RECORD")
+           "GEOGRAPHY", "GEOMETRY", "RECORD", "TUPLE", "NESTED")
 _MASKING = ("mask", "hash", "last4", "deny")
 
 
-def is_numeric(type_name: Any) -> bool:
+def _bare_type(type_name: Any) -> str:
+    """Upper case, without ClickHouse's wrappers: Nullable(UInt8) and LowCardinality(String) are UINT8 and STRING."""
     t = str(type_name or "").upper().strip()
+    while t.startswith(("NULLABLE(", "LOWCARDINALITY(")) and t.endswith(")"):
+        t = t[t.index("(") + 1:-1]
+    return t
+
+
+def is_numeric(type_name: Any) -> bool:
+    t = _bare_type(type_name)
     return bool(t) and not t.startswith("INTERVAL") and not t.endswith("[]") and t.startswith(_NUMERIC)
 
 
 def is_opaque(type_name: Any) -> bool:
-    t = str(type_name or "").upper().strip()
+    t = _bare_type(type_name)
     return t.endswith("[]") or t.startswith(_OPAQUE)
 
 
