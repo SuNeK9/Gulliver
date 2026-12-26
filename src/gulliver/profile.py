@@ -138,7 +138,8 @@ def build_sql(engine: Engine, source: str, columns: list[dict[str, Any]], where:
             bucket = (f"LEAST({int(bins) - 1}, CAST(COALESCE(FLOOR((CAST({c} AS {real}) - {lo}) * {int(bins)} "
                       f"/ NULLIF({span}, 0)), 0) AS BIGINT))")
             parts.append(
-                f"SELECT 'hist' AS gv_kind, {i} AS gv_col, CAST(gv_b AS {text}) AS gv_value, CAST(COUNT(*) AS BIGINT) AS gv_n FROM ("
+                f"SELECT 'hist' AS gv_kind, {i} AS gv_col, CAST(gv_b AS {text}) AS gv_value, "
+                f"CAST(COUNT(*) AS BIGINT) AS gv_n FROM ("
                 f"SELECT {bucket} AS gv_b FROM gv_base WHERE {c} IS NOT NULL) AS gv_h{i} GROUP BY gv_b")
     sql = (f"WITH gv_base AS {materialized}({src}), gv_stats AS {materialized}(SELECT {', '.join(stats)} FROM gv_base) "
            + " UNION ALL ".join(parts))
