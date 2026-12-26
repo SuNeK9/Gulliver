@@ -35,6 +35,7 @@ from .base import HEURISTIC, Engine, EngineError, Estimate, ExecResult, MissingD
 
 GRANULE = 8192            # rows per index granule (the default index_granularity)
 BUCKETS = 1_000_000
+RESPONSE_BUFFER = 1024 * 1024      # a result up to this size is sent when the query is done, with its final counters
 
 
 def _text(value: str) -> str:
@@ -182,7 +183,8 @@ class ClickHouseEngine(Engine):
     def execute(self, sql: str, preview_rows: int, timeout_s: float | None = None,
                 max_bytes_billed: int | None = None) -> ExecResult:
         query_id = f"gulliver-{secrets.token_hex(8)}"
-        settings = {**self._settings(timeout_s), "query_id": query_id, "cancel_http_readonly_queries_on_client_close": 1}
+        settings = {**self._settings(timeout_s), "query_id": query_id, "cancel_http_readonly_queries_on_client_close": 1,
+                    "buffer_size": RESPONSE_BUFFER}
         if self.tags:      # visible in system.processes and system.query_log
             settings["log_comment"] = ":".join(filter(None, (
                 "gulliver", self.tags.get("receipt") or self.tags.get("kind"), self.tags.get("agent"))))
@@ -293,14 +295,19 @@ def _named_columns(sql: str) -> set[str] | None:
 
 
 def _bytes_read(source: Any, rows: int) -> int | None:
-    """The server's own count, sent before the first row. For a streamed result it may still be running then: only
-    believe it when it already knew about every row of the result."""
+    """The server's own count, sent before the first row. For a large result the query is still running then: only
+    believe it when the server had read everything it planned to, or already knew about every row of the result."""
     summary = getattr(source, "summary", None) or {}
-    try:
-        if int(summary["result_rows"]) == rows:
-            return int(summary["read_bytes"])
-    except (KeyError, TypeError, ValueError):
-        pass
+
+    def number(key: str) -> int:
+        try:
+            return int(summary.get(key) or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    planned = number("total_rows_to_read")
+    if (planned and number("read_rows") >= planned) or (rows and number("result_rows") == rows):
+        return number("read_bytes")
     return None
 
 

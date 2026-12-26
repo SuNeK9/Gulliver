@@ -11,7 +11,7 @@ gulliver --dsn "clickhouse://user@host:8443/db?secure=true" inspect
 | | Status |
 |---|---|
 | `inspect`, `lint`, `preflight`, `rehearse`, `run`, receipts, budgets | LIVE TESTED in CI on ClickHouse 25.8 |
-| `check`, `diff`, `profile`, `verify-answer` | LIVE TESTED in CI on ClickHouse 25.8 |
+| `check`, `diff`, `profile`, `verify-answer` | LIVE TESTED in CI on ClickHouse 25.8. `verify-answer` needs 25.8 or newer (correlated subqueries); older servers get `not_checked` |
 | Loop guard (did the tables change?) | LIVE TESTED for MergeTree tables; other tables give no signal |
 | Time limit and cancelling on the server | LIVE TESTED (`max_execution_time`, `KILL QUERY ... SYNC`) |
 | Money for ClickHouse Cloud (`usd_per_hour` x runtime) | PARTIAL: the arithmetic is tested, not a Cloud bill |
