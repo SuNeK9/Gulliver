@@ -129,7 +129,7 @@ def build_sql(engine: Engine, source: str, columns: list[dict[str, Any]], where:
         if top_k:
             parts.append(
                 f"SELECT 'top' AS gv_kind, {i} AS gv_col, gv_v AS gv_value, gv_c AS gv_n FROM ("
-                f"SELECT CAST({c} AS {text}) AS gv_v, COUNT(*) AS gv_c, ROW_NUMBER() OVER ("
+                f"SELECT CAST({c} AS {text}) AS gv_v, CAST(COUNT(*) AS BIGINT) AS gv_c, ROW_NUMBER() OVER ("
                 f"ORDER BY COUNT(*) DESC, CAST({c} AS {text})) AS gv_r FROM gv_base WHERE {c} IS NOT NULL "
                 f"GROUP BY {c}) AS gv_t{i} WHERE gv_r <= {int(top_k)}")
         if entry["histogram"]:
@@ -138,7 +138,7 @@ def build_sql(engine: Engine, source: str, columns: list[dict[str, Any]], where:
             bucket = (f"LEAST({int(bins) - 1}, CAST(COALESCE(FLOOR((CAST({c} AS {real}) - {lo}) * {int(bins)} "
                       f"/ NULLIF({span}, 0)), 0) AS BIGINT))")
             parts.append(
-                f"SELECT 'hist' AS gv_kind, {i} AS gv_col, CAST(gv_b AS {text}) AS gv_value, COUNT(*) AS gv_n FROM ("
+                f"SELECT 'hist' AS gv_kind, {i} AS gv_col, CAST(gv_b AS {text}) AS gv_value, CAST(COUNT(*) AS BIGINT) AS gv_n FROM ("
                 f"SELECT {bucket} AS gv_b FROM gv_base WHERE {c} IS NOT NULL) AS gv_h{i} GROUP BY gv_b")
     sql = (f"WITH gv_base AS {materialized}({src}), gv_stats AS {materialized}(SELECT {', '.join(stats)} FROM gv_base) "
            + " UNION ALL ".join(parts))

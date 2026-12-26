@@ -12,7 +12,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlparse
 
-IGNORED = {"query", "database", "query_id", "readonly", "log_comment", "compress", "enable_http_compression",
+IGNORED = {"query", "buffer_size", "database", "query_id", "readonly", "log_comment", "compress", "enable_http_compression",
            "client_protocol_version", "session_id", "wait_end_of_query", "role", "decompress",
            "cancel_http_readonly_queries_on_client_close", "send_progress_in_http_headers",
            "http_headers_progress_interval_ms"}
