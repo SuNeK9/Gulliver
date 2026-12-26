@@ -37,6 +37,7 @@ real table (DuckDB, BigQuery, Snowflake, Postgres or ClickHouse), especially whe
 | `gulliver_top` with `indexes: true` | `gulliver top --indexes --json` | index candidates priced by the share of the workload they could help |
 | (CLI only) | `gulliver lint models/ --json` / `gulliver fix --check models/` | lint every SQL file in a repo with line numbers; list proven same-rows rewrites |
 | (human) | `gulliver selftest security --json` | check the read-only gate itself: the bypass test set and the DuckDB sandbox (`fail` if a check fails) |
+| (human) | `gulliver report [--format html -o FILE]` | cost report: spend, forecast, prediction accuracy, measured savings |
 | (human) | `gulliver audit verify [--head HASH]` | verify the hash chain over the ledger, receipts and approvals (`fail` if tampered) |
 | (human) | `gulliver prune [--older-than 30d] [--keep-last N] [--dry-run]` | clean up old receipts and expired approvals without breaking the audit chain |
 

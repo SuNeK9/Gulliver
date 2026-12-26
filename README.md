@@ -1046,6 +1046,7 @@ gulliver review [--models DIR] [--base REF] [--head REF] [--manifest FILE] | [--
 gulliver selftest security [--corpus FILE]   the bypass test set and the DuckDB sandbox
 gulliver spend [--by agent|day|table|session|task|connection|kind] [--days 7] [--format markdown|csv] [-o PATH]
 gulliver audit verify [--head HASH]   check the hash chain over ledger, receipts and approvals
+gulliver report [--days 30] [--format markdown|html] [-o FILE]   cost report: spend, forecast, accuracy, savings
 gulliver prune [--older-than 30d] [--keep-last N] [--dry-run]   clean up old receipts and expired approvals; keep-last must be at least 0
 gulliver tools --format mcp|openai|gemini [--toolset core|pipeline|all|NAMES]
 gulliver mcp [--http] [--host HOST] [--port N] [--allowed-host NAME] [--toolset core|pipeline|all|NAMES]   start the MCP server
@@ -1153,7 +1154,7 @@ Ideas for what comes next, not promises. Each one is open for help:
 - GS005: look up the user functions a Postgres query calls in `pg_proc`, and block those in untrusted languages or
   with `SECURITY DEFINER`. It needs a live-server test setup.
 - More same-rows rewrites in `gulliver_fix`, and more `--verify` coverage (window functions with ties are skipped today).
-- Databricks and ClickHouse engines.
+- A Databricks engine. It needs somebody with a workspace to test against.
 
 Have a case where an agent's SQL went wrong at scale? [Open an issue](https://github.com/laaielichter/Gulliver/issues/new/choose).
 Real examples shape the next lint rules.

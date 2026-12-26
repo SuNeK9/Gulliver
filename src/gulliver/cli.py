@@ -429,6 +429,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--format", choices=["markdown", "csv"], default="markdown")
     p.add_argument("-o", "--output", metavar="PATH", help="Write the report (in --format) to PATH")
 
+    p = sub.add_parser("report", help="Cost report: spend, forecast, accuracy, what rewrites really saved")
+    p.add_argument("--days", type=int, default=30, help="How many days back, today included (default 30)")
+    p.add_argument("--limit", type=int, default=10, help="Rows per table (default 10)")
+    p.add_argument("--format", choices=["markdown", "html"], default="markdown")
+    p.add_argument("-o", "--output", metavar="PATH", help="Write the report (in --format) to PATH")
+
     p = sub.add_parser("calibration", help="Compare rehearsal prediction ranges with real runs")
     p.add_argument("--days", type=int, default=30, help="How many days back, today included (default 30)")
 
@@ -723,6 +729,18 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             if args.json or result["status"] != "ok":
                 return _emit(result, args.json)
             print(render_calibration(result))
+            return 0
+        if args.command == "report":
+            from . import cost_report
+
+            result = cost_report.cost_report(settings, days=args.days, limit=args.limit)
+            if result.get("status") != "ok":
+                return _emit(result, args.json)
+            text = (cost_report.render_html if args.format == "html" else cost_report.render_markdown)(result)
+            _write_output(args, text)
+            if args.json:
+                return _emit(result, True)
+            print(f"Wrote {args.output}" if args.output else text, end="\n" if args.output else "")
             return 0
         if args.command in ("spend", "audit", "prune"):
             from . import runaway
