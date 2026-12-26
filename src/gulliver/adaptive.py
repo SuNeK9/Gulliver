@@ -7,7 +7,7 @@ five reasons to stop:
   reliable      the range of the output rows is narrow enough, and the runtime is clearly inside or outside the limit
   small         the full result is small whatever the exact number is, and the runtime is clear
   cannot_tell   the query keeps or drops whole groups: no sample answers that, however large
-  no_gain       a larger sample would hardly narrow the range
+  no_gain       a larger sample would hardly narrow the range, or the SQL does not show how the output grows
   max_fraction  the next step would read more than the caller allows
 
 (The budget and the time limit stop the ladder as well; core.py handles those.)
@@ -65,6 +65,9 @@ def next_fraction(done: list[float], seen: list[float], rows: Fit, runtime: Fit,
     if rows.high is not None and rows.high <= small_rows and clear:
         return Choice(None, "small", f"the full result has at most about {rows.high:,.0f} rows, and the runtime is "
                                      "clear of the limit")
+    if rows.method == "power_law" and len(done) >= 3 and done[-1] >= 0.1 and clear:
+        return Choice(None, "no_gain", "the SQL does not show how the output grows, and a larger sample would not settle "
+                                       "that")
     ahead = [f for f in STEPS if f > done[-1] * 1.0001 and f <= max_fraction * 1.0001]
     if not ahead:
         return Choice(None, "max_fraction", f"the next step would read more than {max_fraction:.0%} of the data")

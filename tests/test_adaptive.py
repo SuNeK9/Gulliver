@@ -44,8 +44,13 @@ def test_groups_go_on_until_they_level_off():
     assert _next(done, seen, kind="keys").code == "reliable"
 
 
+def test_unknown_growth_stops_at_ten_percent():
+    assert _next([0.01, 0.03], [4000, 4200], kind="unknown").fraction == 0.1
+    assert _next([0.01, 0.03, 0.1], [4000, 4200, 4900], kind="unknown").code == "no_gain"
+
+
 def test_it_never_goes_past_the_largest_step():
-    choice = _next([0.01, 0.03, 0.1], [700, 2200, 7300], kind="keys", max_fraction=0.1)
+    choice = _next([0.01, 0.03, 0.1], [540, 1650, 4780], kind="keys", max_fraction=0.1)
     assert (choice.fraction, choice.code) == (None, "max_fraction")
 
 
