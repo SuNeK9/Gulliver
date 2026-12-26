@@ -187,14 +187,14 @@ def test_verify_answer_measures_a_fan_out(ch):
 
     sql = "select sum(a.user_id) as total from gv_users a join gv_users b on a.country = b.country"
     res = verify_answer(ch, sql)
-    assert res["status"] == "fail" and any(f["rule"] == "GA001" for f in res["findings"]), res
+    assert res["status"] == "fail" and any(f["rule"] == "GA001" for f in res["findings"]), res["not_checked"]
 
 
 def test_profile_reads_a_table(ch):
     from gulliver.profile import profile
 
     res = profile(ch, "gv_users")
-    assert res["status"] in ("ok", "warn"), res
+    assert res["status"] in ("ok", "warn"), res.get("error")
     age = next(c for c in res["columns"] if c["name"] == "age")
     assert age["nulls"] == 2000 and age["min"] == 1 and age["max"] == 79
     assert sum(b["count"] for b in age["histogram"]) == 18_000
