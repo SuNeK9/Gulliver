@@ -10,7 +10,7 @@ import pytest
 from gulliver import features, incremental
 from gulliver.cli import main
 from gulliver.config import load_settings
-from gulliver.lineage import load_models, render
+from gulliver.lineage import MANIFEST_NEXT_STEP, load_models, render
 
 MODELS = {
     "stg_events.sql": "{{ config(materialized='view') }}\nselect event_id, user_id, event_type, amount, ts "
@@ -213,6 +213,57 @@ def test_empty_models_folder_refused_by_impact_and_lineage(tmp_path, capsys):
     assert "No .sql files found in models folder" in capsys.readouterr().out
     assert main(["lineage", "--models", str(empty)]) == 1
     assert "No .sql files found in models folder" in capsys.readouterr().out
+
+
+def test_bad_manifest_refused_by_impact_lineage_and_drift(tmp_path, state, capsys):
+    folder = tmp_path / "target"
+    folder.mkdir()
+    bad = tmp_path / "bad.json"
+    bad.write_text("{bad", encoding="utf-8")
+    list_file = tmp_path / "list.json"
+    list_file.write_text("[]", encoding="utf-8")
+    empty = tmp_path / "empty.json"
+    empty.write_text("{}", encoding="utf-8")
+    nodes_list = tmp_path / "nodes-list.json"
+    nodes_list.write_text('{"nodes": []}', encoding="utf-8")
+
+    latin = tmp_path / "latin.json"
+    latin.write_bytes(b'{"nodes": "\xe9"}')
+
+    cases = [
+        (str(latin), "dbt manifest is not UTF-8 text:"),
+        (str(tmp_path / "target" / "manifest.jsn"), "dbt manifest not found:"),
+        (str(folder), "dbt manifest not found:"),
+        (str(bad), "dbt manifest is not valid JSON:"),
+        (str(list_file), "No models found in dbt manifest:"),
+        (str(empty), "No models found in dbt manifest:"),
+        (str(nodes_list), "No models found in dbt manifest:"),
+    ]
+    settings = load_settings(dsn=":memory:")
+    for path, prefix in cases:
+        for run in (lambda p: features.impact("raw.users.id", manifest=p),
+                    lambda p: features.lineage_overview(manifest=p),
+                    lambda p: features.drift(settings, manifest=p)):
+            res = run(path)
+            assert res["status"] == "error"
+            assert res["error"].startswith(prefix)
+            assert path in res["error"]
+            assert res["next_step"] == MANIFEST_NEXT_STEP
+
+    assert main(["impact", "raw.users.id", "--manifest", str(bad), "--json"]) == 1
+    # parsed first: JSON escapes the backslashes of a Windows path
+    assert json.loads(capsys.readouterr().out)["error"].startswith(f"dbt manifest is not valid JSON: {bad}")
+
+
+def test_valid_manifest_still_works(tmp_path):
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        '{"nodes": {"model.pkg.m": {"resource_type": "model", "name": "m", "raw_code": "select 1 as id"}}}',
+        encoding="utf-8",
+    )
+    res = features.impact("m", manifest=str(manifest))
+    assert res["status"] == "ok"
+    assert res["target"] == {"table": "m", "column": None}
 
 
 def test_models_plus_manifest_with_only_one_having_models(tmp_path):
@@ -527,6 +578,19 @@ def test_incremental_sql_and_savings(settings):
     sav = r["savings"]
     assert sav["status"] == "ok" and sav["source_rows"] == 400_000
     assert 0 < sav["rows_per_incremental_run"] < 400_000
+
+
+@pytest.mark.parametrize("ctype", ["DATE", "TIMESTAMP"])
+def test_incremental_partition_overwrite_keeps_the_oldest_period(ctype):
+    con = duckdb.connect()
+    con.execute(f"create table sales as select day::{ctype} as day, amount from (values "
+                "('2026-12-20', 1), ('2026-12-21', 10), ('2026-12-21', 5), ('2026-12-22', 7)) t(day, amount)")
+    sql = "select day, sum(amount) as total from sales group by day"
+    r = incremental.analyze(sql, time_column="day")
+    assert r["strategy"] == "partition_overwrite"
+    rebuilt = con.execute(r["incremental_sql"].replace(":cutoff", f"{ctype} '2026-12-21'")).fetchall()
+    full = con.execute(f"select * from ({sql}) where day >= '2026-12-21'").fetchall()
+    assert sorted(rebuilt) == sorted(full)
 
 
 def test_incremental_append_dbt_uses_this(settings):

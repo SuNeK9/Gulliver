@@ -21,8 +21,16 @@ EXIT = {"ok": 0, "warn": 0, "skipped": 0, "error": 1, "block": 2, "needs_rehears
 
 def _read_sql(args: argparse.Namespace) -> str:
     if getattr(args, "file", None):
-        # utf-8-sig: editors on Windows save .sql files with a byte order mark
-        return Path(args.file).read_text(encoding="utf-8-sig")
+        path = Path(args.file)
+        if not path.exists():
+            raise ValueError(f"SQL file not found: {args.file}")
+        if path.is_dir():      # not `is_file`: a pipe such as -f <(...) is no regular file, but can be read
+            raise ValueError(f"SQL path is not a file: {args.file}")
+        try:
+            # utf-8-sig: editors on Windows save .sql files with a byte order mark
+            return path.read_text(encoding="utf-8-sig")
+        except OSError as exc:
+            raise ValueError(f"could not read SQL file {args.file}: {exc.strerror or exc}") from exc
     if args.sql == "-" or (args.sql is None and not sys.stdin.isatty()):
         return sys.stdin.read()
     if not args.sql:
