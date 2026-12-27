@@ -98,10 +98,6 @@ def _join_condition(join: exp.Join) -> exp.Expression | None:
     return join.args.get("on") or (exp.true() if has_key else None)
 
 
-def _aliases_in(expr: exp.Expression) -> set[str]:
-    return {col.table.lower() for col in expr.find_all(exp.Column) if col.table}
-
-
 def _and_parts(node: exp.Expression) -> list[exp.Expression]:
     """The top-level AND parts of a condition, looking through parentheses."""
     node = node.unnest()
@@ -157,6 +153,39 @@ def _having_on_group_column(select: exp.Select) -> exp.Expression | None:
         if columns and all(grouped_column(c, part) for c in columns):
             return part
     return None
+
+
+def _in_outer_where(expr: exp.Expression, root: exp.Expression) -> bool:
+    """True when expr belongs to this WHERE expression itself, not to a nested query."""
+    node = expr
+    while node is not root:
+        if node is None or isinstance(node, (exp.Select, exp.Subquery)):
+            return False
+        node = node.parent
+    return True
+
+
+def _where_links_table(where: exp.Where, alias: str) -> bool:
+    """True when WHERE has an equality that may join this comma-joined table to another table.
+
+    It needs two different columns. When one of them is unqualified it counts as a possible link, because offline
+    lint cannot know which table it belongs to. Equalities inside a nested SELECT do not join the outer
+    tables, even when they mention one of their aliases.
+    """
+    root = where.this
+    for eq in root.find_all(exp.EQ):
+        if not _in_outer_where(eq, root):
+            continue
+        columns = {(col.table.lower(), col.name.lower()) for col in eq.find_all(exp.Column)
+                   if _in_outer_where(col, root)}
+        if len(columns) < 2:
+            continue
+        tables = {table for table, _ in columns}
+        if "" in tables:
+            return True
+        if alias in tables and len(tables) >= 2:
+            return True
+    return False
 
 
 def _on_link(on: exp.Expression) -> str:
@@ -555,7 +584,6 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
         where = select.args.get("where")
-        where_aliases = _aliases_in(where) if where is not None else set()
         for join in select.args.get("joins") or []:
             target = join.this
             if isinstance(target, (exp.Unnest, exp.Lateral)) or (
@@ -571,9 +599,7 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                     "Make sure one side is tiny, or join on a key instead.", join)
                 continue
             if condition is None:
-                joined_in_where = where is not None and alias in where_aliases and any(
-                    isinstance(eq, exp.EQ) for eq in where.find_all(exp.EQ)
-                )
+                joined_in_where = where is not None and _where_links_table(where, alias)
                 if joined_in_where:
                     add("GV003", "info",
                         f"Comma join with {alias} relies on the WHERE clause for its join key.",
