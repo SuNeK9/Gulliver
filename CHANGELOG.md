@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.1 - 2026-12-27
 
 ### Fixed
 - `incremental` with `partition_overwrite` keeps the start of the oldest period: the generated filter is `>=` instead of `>`, so with a DATE column the whole oldest day is no longer left out, and with a TIMESTAMP the rows exactly at the start are kept. Thanks to @draarivpatel-ui! (#308)
