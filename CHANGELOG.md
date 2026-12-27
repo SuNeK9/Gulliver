@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 - 2026-12-27
 
 ### Changed
 - `gulliver rehearse` predicts output rows from what the SQL says about their growth and from how many rows were really counted, instead of a fixed x0.7-1.5 band around a curve. On 1,146 held-out rehearsals it declined 57 and the true row count was inside the range in 95% of the others (0.6.4: 67% of all). `prediction.output_rows.method` says what the prediction rests on (`counting`, `key_growth`, `fixed`, `power_law`, `none`). A few matches in a sample no longer give `high` confidence, no matches gives a range instead of "0 rows", and `DISTINCT` and `GROUP BY` level off as they should, in block samples too. For `HAVING`, `QUALIFY` and filters on a window function the value is now `null` with `reliable: false`: a sample cannot tell how many groups pass.
