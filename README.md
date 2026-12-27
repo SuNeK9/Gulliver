@@ -285,7 +285,7 @@ measured in this repository. Open an issue if something here is wrong or out of 
 
 **MCP servers that let agents query databases**
 
-| | Gulliver 0.6 | cost-guard-mcp | Postgres MCP Pro | MCP Toolbox / BigQuery MCP | DBHub | Supabase MCP | Altimate Code |
+| | Gulliver 0.7 | cost-guard-mcp | Postgres MCP Pro | MCP Toolbox / BigQuery MCP | DBHub | Supabase MCP | Altimate Code |
 |---|---|---|---|---|---|---|---|
 | Cost estimate before running | ✓ labeled exact or upper bound (BigQuery, as it reports itself), upper bound (Snowflake), heuristic (DuckDB, Postgres) | ✓ labeled precise / upper bound / heuristic | EXPLAIN only | – (row and time limits) | – | – | FinOps history (Snowflake-first) |
 | Enforced budget | ✓ per query, day, bytes, runtime, agent, session | ✓ per call | time limit | – | rows, timeout | – | – |
@@ -303,7 +303,7 @@ measured in this repository. Open an issue if something here is wrong or out of 
 
 **SQL in CI and on pull requests**
 
-| | Gulliver 0.6 | SQLFluff | Squawk | dbt-costgate | Recce | Datafold |
+| | Gulliver 0.7 | SQLFluff | Squawk | dbt-costgate | Recce | Datafold |
 |---|---|---|---|---|---|---|
 | Knows table size, partitions and cost | ✓ with a connection | – | – | BigQuery bytes | – | – |
 | SARIF / PR annotations | ✓ SARIF, GitHub, GitLab, JUnit | ✓ SARIF, GitHub, GitLab | ✓ GitHub | Markdown comment | PR comment | PR comment |
