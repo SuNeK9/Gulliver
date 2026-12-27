@@ -12,6 +12,7 @@ from ..config import Connection
 # Accuracy labels, from most to least trustworthy.
 EXACT = "exact"              # the engine itself reports what it will bill / scan
 UPPER_BOUND = "upper_bound"  # the engine reports what it may read; the real run is <= this
+LOWER_BOUND = "lower_bound"  # the engine reports what it will read at least; the real run can be more
 HEURISTIC = "heuristic"      # Gulliver's own estimate from metadata and plan shape
 UNKNOWN = "unknown"
 
@@ -90,13 +91,17 @@ class Engine(ABC):
         self.read_only = read_only
         #: labels for the next execute (who, why, which receipt); engines attach them where they can
         self.tags: dict[str, str] = {}
+        #: True while Gulliver runs SQL it wrote itself, which expects standard SQL (NULLs in outer joins)
+        self.own_sql = False
 
     # -- lifecycle -----------------------------------------------------------------
     def close(self) -> None:  # pragma: no cover - trivial
         pass
 
-    def interrupt(self) -> None:
-        """Stop the query that is running now, from another thread. Engines that cannot do it do nothing."""
+    def interrupt(self) -> str:
+        """Stop the query that is running now, from another thread, and say what is known about it afterwards:
+        one of the outcomes in cancel.py. Engines that can ask the database whether it is gone do so."""
+        return "unsupported"
 
     def __enter__(self):
         return self
@@ -135,6 +140,10 @@ class Engine(ABC):
     @abstractmethod
     def sample_clause(self, fraction: float, seed: int, method: str) -> str:
         """The clause that follows a table name to sample it, e.g. 'TABLESAMPLE 1% (system, 42)'."""
+
+    def sample_clause_for(self, ref: str, fraction: float, seed: int, method: str) -> str:
+        """`sample_clause` for one table, for engines where it depends on the kind of table."""
+        return self.sample_clause(fraction, seed, method)
 
     def supported_methods(self) -> tuple[str, ...]:
         return ("system", "bernoulli")

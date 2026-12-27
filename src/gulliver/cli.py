@@ -265,7 +265,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("lint", help="Scale lint only (no database needed): one SQL string, or files and folders")
     p.add_argument("sql", nargs="*", help="SQL text, '-' to read stdin, or .sql files and folders (CI mode)")
     p.add_argument("-f", "--file", help="Read one SQL statement from a file")
-    p.add_argument("--dialect", default=None, choices=sorted(DIALECTS), help="duckdb, postgres, bigquery or snowflake")
+    p.add_argument("--dialect", default=None, choices=sorted(DIALECTS),
+                   help="duckdb, postgres, bigquery, snowflake or clickhouse")
     p.add_argument("--format", choices=["text", "json", "sarif", "github", "gitlab", "junit", "markdown"], default=None,
                    help="Files mode output (default text; --json = json)")
     p.add_argument("--fail-on", choices=["error", "warn", "info", "never"], default=None,
@@ -296,7 +297,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--check", action="store_true", help="Files: exit 2 when a same-rows rewrite exists (CI)")
     p.add_argument("--write", action="store_true", help="Files: apply same-rows rewrites in place")
     p.add_argument("--dialect", default=None, choices=sorted(DIALECTS),
-                   help="duckdb, postgres, bigquery or snowflake (default: connection's)")
+                   help="duckdb, postgres, bigquery, snowflake or clickhouse (default: connection's)")
     p.add_argument("--mode", choices=["safe", "all"], default="safe",
                    help="safe: same rows only (default). all: also LIMIT, approx count, UNION ALL, NOT EXISTS")
     p.add_argument("--limit", type=int, default=None, help="Row limit to add in --mode all")
@@ -315,6 +316,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("rehearse", help="Run on 1%%, 3%%, 10%% samples and predict the full run")
     _add_sql_args(p)
     p.add_argument("--fractions", help="Comma-separated, e.g. 0.01,0.03,0.1")
+    p.add_argument("--adaptive", action="store_true",
+                   help="Start at 1%% and let each result decide the next step; stops when the prediction is good "
+                        "enough or when more data would not help")
+    p.add_argument("--max-fraction", type=float, default=0.3, help="Largest step --adaptive may take (default 0.3)")
     p.add_argument("--sample", choices=["largest", "all"], default="largest",
                    help="largest: sample the first occurrence of the largest table, read everything else in full "
                         "(default, unbiased for joins); all: sample every table and occurrence, each with its own "
@@ -349,7 +354,8 @@ def build_parser() -> argparse.ArgumentParser:
     def models_args(p: argparse.ArgumentParser, dialect_choices: list[str] | None = None) -> None:
         p.add_argument("--models", help="Folder with SQL models (*.sql, dbt-style refs allowed)")
         p.add_argument("--manifest", help="dbt target/manifest.json")
-        p.add_argument("--dialect", default=None, choices=dialect_choices, help="duckdb, postgres, bigquery or snowflake")
+        p.add_argument("--dialect", default=None, choices=dialect_choices,
+                       help="duckdb, postgres, bigquery, snowflake or clickhouse")
 
     p = sub.add_parser("lineage", help="Model graph and column lineage of a folder of SQL models")
     models_args(p, sorted(DIALECTS))
@@ -423,6 +429,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--format", choices=["markdown", "csv"], default="markdown")
     p.add_argument("-o", "--output", metavar="PATH", help="Write the report (in --format) to PATH")
 
+    p = sub.add_parser("report", help="Cost report: spend, forecast, accuracy, what rewrites really saved")
+    p.add_argument("--days", type=int, default=30, help="How many days back, today included (default 30)")
+    p.add_argument("--limit", type=int, default=10, help="Rows per table (default 10)")
+    p.add_argument("--format", choices=["markdown", "html"], default="markdown")
+    p.add_argument("-o", "--output", metavar="PATH", help="Write the report (in --format) to PATH")
+
     p = sub.add_parser("calibration", help="Compare rehearsal prediction ranges with real runs")
     p.add_argument("--days", type=int, default=30, help="How many days back, today included (default 30)")
 
@@ -463,7 +475,7 @@ def build_parser() -> argparse.ArgumentParser:
                                                      "expected.csv with today's result, into DIR")
     p.add_argument("--seed", type=int, default=0, help="Seed for --generate; the same seed gives the same fixtures")
     p.add_argument("--dialect", default=None, choices=sorted(DIALECTS),
-                   help="duckdb, postgres, bigquery or snowflake (default duckdb)")
+                   help="duckdb, postgres, bigquery, snowflake or clickhouse (default duckdb)")
 
     p = sub.add_parser("tools", help="Print tool definitions for MCP, OpenAI or Gemini function calling")
     p.add_argument("--format", choices=["mcp", "openai", "gemini"], default="mcp")
@@ -718,6 +730,18 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
                 return _emit(result, args.json)
             print(render_calibration(result))
             return 0
+        if args.command == "report":
+            from . import cost_report
+
+            result = cost_report.cost_report(settings, days=args.days, limit=args.limit)
+            if result.get("status") != "ok":
+                return _emit(result, args.json)
+            text = (cost_report.render_html if args.format == "html" else cost_report.render_markdown)(result)
+            _write_output(args, text)
+            if args.json:
+                return _emit(result, True)
+            print(f"Wrote {args.output}" if args.output else text, end="\n" if args.output else "")
+            return 0
         if args.command in ("spend", "audit", "prune"):
             from . import runaway
 
@@ -782,7 +806,8 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
                     )
                     return _emit({"status": "error", "error": err_msg, "next_step": next_msg}, args.json)
             result = core.rehearse(settings, _read_sql(args), connection=conn, fractions=fractions,
-                                   sample=args.sample, method=args.method, seed=args.seed)
+                                   sample=args.sample, method=args.method, seed=args.seed, adapt=args.adaptive,
+                                   max_fraction=args.max_fraction)
         elif args.command == "run":
             result = core.run(settings, _read_sql(args), connection=conn, max_rows=args.max_rows,
                               allow_write=args.allow_write)

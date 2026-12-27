@@ -51,7 +51,7 @@ An open-source MCP server and CLI that gives AI agents a dress rehearsal for SQL
 > GP001-GP004 and exposures in `impact` and `review`, and custom patterns and `deny_columns` for the result guard.
 > Fixed: the result guard and lint are fast on long cells and wide SELECTs, SQL can no longer read
 > `gulliver.toml` or secret files through DuckDB, table names that need quotes work, HTTP on a non-loopback host
-> needs a token, MCP tools refuse unknown arguments, and cancelling a call stops the DuckDB query. See the
+> needs a token, MCP tools refuse unknown arguments, and cancelling a call stops the query in the database. See the
 > [changelog](https://github.com/laaielichter/Gulliver/blob/main/CHANGELOG.md).
 >
 > **In 0.4.0:** data quality checks you define once in `gulliver.toml` and run in CI with
@@ -287,7 +287,7 @@ measured in this repository. Open an issue if something here is wrong or out of 
 
 | | Gulliver 0.6 | cost-guard-mcp | Postgres MCP Pro | MCP Toolbox / BigQuery MCP | DBHub | Supabase MCP | Altimate Code |
 |---|---|---|---|---|---|---|---|
-| Cost estimate before running | ✓ labeled exact (BigQuery), upper bound (Snowflake), heuristic (DuckDB, Postgres) | ✓ labeled precise / upper bound / heuristic | EXPLAIN only | – (row and time limits) | – | – | FinOps history (Snowflake-first) |
+| Cost estimate before running | ✓ labeled exact or upper bound (BigQuery, as it reports itself), upper bound (Snowflake), heuristic (DuckDB, Postgres) | ✓ labeled precise / upper bound / heuristic | EXPLAIN only | – (row and time limits) | – | – | FinOps history (Snowflake-first) |
 | Enforced budget | ✓ per query, day, bytes, runtime, agent, session | ✓ per call | time limit | – | rows, timeout | – | – |
 | Rehearse on samples, predict the full run | ✓ | – | – | – | – | – | – |
 | Auto-fix with a same-rows guarantee | ✓ checked against column types, tested with `--verify` | – | – | – | – | – | anti-pattern rules, no same-rows label |
@@ -309,7 +309,7 @@ measured in this repository. Open an issue if something here is wrong or out of 
 | SARIF / PR annotations | ✓ SARIF, GitHub, GitLab, JUnit | ✓ SARIF, GitHub, GitLab | ✓ GitHub | Markdown comment | PR comment | PR comment |
 | Inline ignores, per-rule severity | ✓ | ✓ | ✓ | – | – | – |
 | Autofix that keeps the same rows | ✓ same-rows only, checked by re-parsing | style fixes | – | – | – | – |
-| Cost change per PR | ✓ BigQuery exact, other engines estimated | – | – | ✓ BigQuery | – | – |
+| Cost change per PR | ✓ BigQuery dry run, other engines estimated | – | – | ✓ BigQuery | – | – |
 | Row growth (fan-out) per PR | ✓ with `--rehearse` | – | – | – | – | – |
 | Downstream impact | ✓ column-level, SQL models and dbt | – | – | – | ✓ lineage diff | ✓ including BI tools |
 | Data diff | ✓ CLI, also across engines | – | – | – | ✓ two builds | ✓ |
@@ -346,12 +346,16 @@ What Gulliver does **not** do: run your pipelines, replace dbt, or give you a ho
 | Engine | Estimate before running | Sampling | Money model | Status |
 |---|---|---|---|---|
 | DuckDB (files, Parquet, CSV, in-memory) | EXPLAIN + metadata (heuristic) | `TABLESAMPLE` system/bernoulli, seeded | free (time is the budget) | tested in CI |
-| BigQuery | dry run: **exact** bytes | `TABLESAMPLE SYSTEM` | on-demand $/TiB, plus a hard `maximum_bytes_billed` cap | beta, tested with fakes |
+| BigQuery | dry run: bytes, labeled `exact` or, on clustered tables, `upper_bound` | `TABLESAMPLE SYSTEM` | on-demand $/TiB, plus a hard `maximum_bytes_billed` cap | beta, tested with fakes |
 | Snowflake | `EXPLAIN USING JSON`: bytes and partitions (upper bound) | `SAMPLE SYSTEM ... SEED` | warehouse credits x runtime | beta, tested with fakes |
+| ClickHouse | `EXPLAIN ESTIMATE` after partition and primary-key pruning x column sizes (heuristic) | hash of the row position, per row or per 8,192-row block, seeded | free, or `usd_per_hour` x runtime (Cloud) | beta, tested in CI against a live ClickHouse 25.8; no rewrites or `incremental` yet |
 | PostgreSQL | `EXPLAIN (FORMAT JSON)` (heuristic), partition-aware sizes | `TABLESAMPLE ... REPEATABLE` | self-hosted (time and bytes are the budget) | tested in CI against a live Postgres 16 |
 
-Install the drivers you need: `pip install "gulliver-mcp[bigquery]"`, `[snowflake]`, `[postgres]` or `[all]`.
-Every estimate says how much to trust it: `exact`, `upper_bound` or `heuristic`. A heuristic is never called exact.
+Install the drivers you need: `pip install "gulliver-mcp[bigquery]"`, `[snowflake]`, `[postgres]`, `[clickhouse]` or `[all]`.
+Every estimate says how much to trust it: `exact`, `upper_bound`, `lower_bound`, `heuristic` or `unknown`. A
+heuristic is never called exact. For BigQuery the label is the one BigQuery puts in the dry run itself
+(`totalBytesProcessedAccuracy`); when it is missing, Gulliver says `exact` only after checking that every table is
+unclustered.
 
 ## Configuration
 
@@ -418,7 +422,7 @@ Credentials never go in the config: Gulliver uses each engine's own environment 
   database folder and the current folder (or `allowed_paths`), external access off, extension auto-loading off
   and the configuration locked, so the agent cannot `SET` it back. For Postgres, BigQuery and Snowflake the
   parser is Gulliver's only check, so also use a [read-only role](#a-read-only-postgres-role).
-  `gulliver selftest security` runs the bypass test set that ships with Gulliver (151 cases) and checks the
+  `gulliver selftest security` runs the bypass test set that ships with Gulliver (171 cases) and checks the
   sandbox live.
 - **Writes need two keys.** `CREATE TABLE ... AS SELECT` and `INSERT ... SELECT` run only when the call says
   `allow_write` **and** a human set `allow_write = true` on that connection. Rehearsals never write.
@@ -449,11 +453,27 @@ Each rung measures runtime, output rows and (where the engine reports it) bytes.
 `metric = a * fraction^k` in log-log space and reads off the value at 100%.
 
 - `k ≈ 1`: grows with the data (scans, filters, key joins against a full table).
-- `k ≈ 0`: flat (aggregations). Group counts saturate, so grouped results are capped by what was observed and the planner estimate.
+- `k ≈ 0`: flat (aggregations). Group counts level off; see output rows below.
 - `k > 1.3`: grows faster than the data: a big sort, or (with `--sample all`) a join between two sampled sides that multiplies rows. Flagged. In the default mode a multiplying join keeps `k ≈ 1` and is flagged by size instead: output much larger than the biggest input table.
 
 Runtime first subtracts the fixed per-query overhead (measured with `SELECT 1`). Confidence is `high`, `medium`
 or `low`, with a range of x0.7-1.5, x0.5-2 or x0.25-4. After a real run, the receipt shows predicted vs actual.
+
+**Output rows** do better than a curve when the SQL itself says how they grow (`prediction.output_rows.method`):
+
+- `counting`: scans, filters and joins to a complete table. The range is the counting error of the rows that were
+  really seen, so 16 matches give a wide range and 10,000 a tight one. No matches is not "zero rows": the range
+  says how many could still be there.
+- `key_growth`: `GROUP BY` and `DISTINCT`. Every curve that explains the rungs counts, bounded by the groups already
+  seen and by the last measured slope.
+- `fixed`: one row for an aggregate without `GROUP BY`, or a `LIMIT` that a sample already fills.
+- `none` with `reliable: false`: `HAVING`, `QUALIFY` or a filter on a window function. A sample cannot tell how many
+  groups pass, so Gulliver says that instead of guessing.
+- `power_law`: everything else. When the SQL does not show how the output grows, it is never called `high`.
+
+Measured on 1,146 held-out rehearsals: Gulliver declined 57, and in 95% of the others the true row count was inside
+the range (0.6.4: 67% of all).
+Method, weak spots and how to rerun it: [BENCHMARKS.md](BENCHMARKS.md).
 
 Use `gulliver calibration --days 30 -c NAME` to see how often the recorded ranges covered real rows,
 runtime and cost at each confidence level. Omit `-c` to include every connection. The window includes
@@ -462,6 +482,13 @@ counts runs with no usable range separately. Local engines have no cost data. Th
 mean use actual/predicted, and the worst ratio is the one farthest from 1 on a multiplicative scale.
 A zero prediction counts toward range coverage when it has bounds, but it has no ratio.
 Use `--json` or read the default report at `gulliver://calibration` in MCP.
+
+**Adaptive steps.** `gulliver rehearse SQL --adaptive` (MCP: `adaptive: true`) starts at 1% and lets each result decide
+what to read next, up to 30% (`--max-fraction`). It stops when the prediction is good enough, when the result is small
+anyway, when more data would not help, or when the budget or time limit is reached; `adaptive.stopped` and
+`adaptive.why` say which. On 1,146 held-out rehearsals, scans, filters and joins needed 1.4% of the table instead of 14%
+with the same coverage. `GROUP BY` and `DISTINCT` read more (25%) and got `high` confidence every time instead of 46% of
+the time. The fixed ladder stays the default.
 
 By default only the **largest** table is sampled and the others stay complete, which keeps key joins honest.
 When the query reads that table more than once (a self-join, an `IN (SELECT ...)` on the same table, a CTE used
@@ -475,13 +502,13 @@ multiplies rows. On the 5M-row demo self-join, five seeds predicted 252M-257M ro
 between two sampled sides grows with fraction² and the noise of both samples multiplies, so those predictions get
 `low` confidence. When a table is read more than once, `--method auto` uses row (bernoulli) sampling. When the
 smallest rung reads fewer than 2,000 rows, the range is widened one level. For BigQuery the money prediction uses
-the exact dry-run bytes of the full query.
+the dry-run bytes of the full query when they are exact, and never goes above them when they are an upper bound.
 
 **Limits, honestly:** block (system) sampling is cheap but can be skewed on clustered data; use `--method bernoulli`
 when that matters. On DuckDB a system sample takes whole 2,048-row vectors and is not repeatable even with a seed,
 so `--method auto` always uses bernoulli on DuckDB (a local scan costs nothing); on BigQuery and Snowflake it keeps
-the cheap system sample for tables of a million rows or more. Extrapolating 10x always has uncertainty; Gulliver shows it instead of hiding it. Databricks,
-ClickHouse and Spark are not supported yet.
+the cheap system sample for tables of a million rows or more. Extrapolating 10x always has uncertainty; Gulliver shows it instead of hiding it. Databricks
+and Spark are not supported yet.
 
 ## Verify the answer
 
@@ -831,6 +858,7 @@ refused when the config is loaded. Details:
 | `velocity_usd` / `velocity_window_min` | $2 / 10 min | one agent or session spends faster than this: `needs_approval`, reason `velocity` |
 | `session_usd` | off | one session spent its budget: `block`, reason `session_budget` |
 | `agent_day_usd` | off | one agent spent its budget for today: `block`, reason `agent_budget` |
+| running queries | always on (billed engines) | the rest of the budget is held by queries that run now: `block`, reason `budget_reserved` |
 
 Cheap repeats (under $0.01 and under 1 GB) never count as a loop. The agent comes from MCP `clientInfo`,
 `--agent` or `GULLIVER_AGENT` (set by the human, it wins). Names are self-reported, so per-agent budgets are
@@ -997,7 +1025,7 @@ gulliver fix SQL [--dialect D] [--mode safe|all] [--limit N] [-o PATH]   rewrite
 gulliver fix SQL --verify [--cases 200] [--seed 0] [--timezone TZ]      test every rewrite on generated data
 gulliver fix --check | --write PATH...                                  same-rows rewrites in files (CI)
 gulliver preflight SQL                estimate + lint + gate, no execution
-gulliver rehearse SQL [--fractions 0.01,0.03,0.1] [--sample largest|all] [--method auto|system|bernoulli]
+gulliver rehearse SQL [--fractions 0.01,0.03,0.1 | --adaptive [--max-fraction 0.3]] [--sample largest|all] [--method auto|system|bernoulli]
 gulliver run SQL [--max-rows N] [--allow-write]
 gulliver receipt [ID|latest] [--format markdown|json] [-o PATH]
 gulliver receipt --list [--limit 20] [--status S] [--action A] [--connection C] [--json]
@@ -1018,6 +1046,7 @@ gulliver review [--models DIR] [--base REF] [--head REF] [--manifest FILE] | [--
 gulliver selftest security [--corpus FILE]   the bypass test set and the DuckDB sandbox
 gulliver spend [--by agent|day|table|session|task|connection|kind] [--days 7] [--format markdown|csv] [-o PATH]
 gulliver audit verify [--head HASH]   check the hash chain over ledger, receipts and approvals
+gulliver report [--days 30] [--format markdown|html] [-o FILE]   cost report: spend, forecast, accuracy, savings
 gulliver prune [--older-than 30d] [--keep-last N] [--dry-run]   clean up old receipts and expired approvals; keep-last must be at least 0
 gulliver tools --format mcp|openai|gemini [--toolset core|pipeline|all|NAMES]
 gulliver mcp [--http] [--host HOST] [--port N] [--allowed-host NAME] [--toolset core|pipeline|all|NAMES]   start the MCP server
@@ -1066,9 +1095,9 @@ with `--json`, or `gulliver tools --format openai|gemini` for function calling. 
 `status` and a `next_step`, so smaller models can follow the loop too.
 
 **How accurate is the prediction?**
-It is a growth curve fitted on three samples, so it comes with a confidence level and a range (x0.7-1.5 when
-confidence is high, up to x0.25-4 when it is low). On BigQuery the money estimate uses the exact dry-run bytes of the
-full query. After a real run, the receipt shows predicted versus actual. Joins and skewed data can grow faster than
+It is extrapolated from three samples, so it comes with a confidence level and a range. Output rows get a range
+from what was counted ([measured accuracy](BENCHMARKS.md)); runtime uses a fitted curve (x0.7-1.5 when confidence is high, up to x0.25-4 when it is low). On BigQuery the money estimate uses the dry-run bytes of the
+full query (exact, or an upper bound on clustered tables). After a real run, the receipt shows predicted versus actual. Joins and skewed data can grow faster than
 the data; Gulliver flags that (growth exponent above 1.3) instead of hiding it.
 
 **Can Gulliver tell whether the number is right?**
@@ -1084,7 +1113,7 @@ and a human-set `allow_write = true` on the connection, and the agent cannot app
 **How is this different from `EXPLAIN` or a BigQuery dry run?**
 Gulliver uses those for the preflight. On top of that it rehearses on samples to show how runtime and output rows
 grow, rewrites slow SQL with a stated guarantee, enforces a budget, and writes a receipt, in one JSON format across
-four engines.
+five engines.
 
 **Is the read-only gate enough on its own?**
 On DuckDB the engine sandbox does not depend on function names, so a file outside the allowed folders is refused
@@ -1125,9 +1154,7 @@ Ideas for what comes next, not promises. Each one is open for help:
 - GS005: look up the user functions a Postgres query calls in `pg_proc`, and block those in untrusted languages or
   with `SECURITY DEFINER`. It needs a live-server test setup.
 - More same-rows rewrites in `gulliver_fix`, and more `--verify` coverage (window functions with ties are skipped today).
-- Stopping the engine job when a run or rehearsal is cancelled from the MCP client, on Postgres, BigQuery and
-  Snowflake (DuckDB queries are interrupted today).
-- Databricks and ClickHouse engines.
+- A Databricks engine. It needs somebody with a workspace to test against.
 
 Have a case where an agent's SQL went wrong at scale? [Open an issue](https://github.com/laaielichter/Gulliver/issues/new/choose).
 Real examples shape the next lint rules.

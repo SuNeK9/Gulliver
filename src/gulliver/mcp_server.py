@@ -177,7 +177,7 @@ def build_server(toolset: str | None = None) -> Any:
                              "cost on a real connection.")
     def gulliver_lint(
         sql: SQL,
-        dialect: Annotated[Literal["duckdb", "postgres", "bigquery", "snowflake"],
+        dialect: Annotated[Literal["duckdb", "postgres", "bigquery", "snowflake", "clickhouse"],
                            Field(description="Dialect used to parse the SQL. Some rules only apply to some "
                                              "engines (e.g. partition filters on BigQuery).")] = "duckdb",
     ) -> ToolResult:
@@ -223,7 +223,7 @@ def build_server(toolset: str | None = None) -> Any:
     @server.tool(name="gulliver_preflight", annotations=READ_ONLY,
                  description="Estimate bytes, rows and money for a query WITHOUT running it (BigQuery dry-run, EXPLAIN "
                              "elsewhere; free), plus scale lint and the budget verdict. Every estimate says how "
-                             "exact it is (exact, upper_bound or heuristic). status is ok, warn, block, "
+                             "exact it is (exact, upper_bound, lower_bound, heuristic or unknown). status is ok, warn, block, "
                              "needs_rehearsal or needs_approval, with next_step. Always call before gulliver_run. "
                              "Use gulliver_rehearse instead when the estimate is a heuristic or joins may multiply "
                              "rows. Logs a receipt for gulliver_receipt.")
@@ -252,10 +252,14 @@ def build_server(toolset: str | None = None) -> Any:
                           Field(description="auto: block sampling (system, cheap) for big tables, row "
                                             "sampling (bernoulli, more even) for small ones. system: always "
                                             "blocks. bernoulli: always rows.")] = "auto",
+        adaptive: Annotated[bool, Field(description="Let each result decide the next sample (1% up to at most 30%) "
+                                                    "instead of the fixed 1%, 3%, 10%. Stops early when the "
+                                                    "prediction is good enough, goes further for rare matches. Do "
+                                                    "not combine with fractions.")] = False,
         ctx: native.Context = None,
     ) -> ToolResult:
         return await native.rehearse_tool(_guard, ctx, sql=sql, connection=connection, fractions=fractions,
-                                          sample=sample, method=method)
+                                          sample=sample, method=method, adapt=adaptive)
 
     run_annotations = GATED_WRITE if native.any_write_connection(_settings) else GATED_RUN
 

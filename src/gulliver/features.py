@@ -19,7 +19,7 @@ from typing import Any
 
 from . import anomaly as anomaly_mod
 from . import checks as checks_mod
-from . import diffing, guard, identifiers, lineage, runaway
+from . import diffing, guard, identifiers, lineage, reservations, runaway
 from . import incremental as incr
 from .config import ConfigError, Connection, Settings
 from .core import UsageError, _engine, _error, _fmt_bytes, _fmt_usd, _gate, _store, _table_infos
@@ -42,6 +42,15 @@ class Blocked(Exception):
 def _gated_run(settings: Settings, conn_name: str, engine: Engine, sql: str, purpose: str,
                preview_rows: int = 10_000, ignore_rules: frozenset[str] = frozenset()) -> dict[str, Any]:
     """Estimate + gate + execute one query Gulliver generated itself. Raises Blocked when it may not run."""
+    engine.own_sql = True
+    try:
+        return _gated_own_sql(settings, conn_name, engine, sql, purpose, preview_rows, ignore_rules)
+    finally:
+        engine.own_sql = False
+
+
+def _gated_own_sql(settings: Settings, conn_name: str, engine: Engine, sql: str, purpose: str,
+                   preview_rows: int, ignore_rules: frozenset[str]) -> dict[str, Any]:
     store = _store(settings)
     dialect = dialect_for(engine.name)
     stmt = classify(sql, dialect, policy_for(engine.connection))
@@ -82,12 +91,19 @@ def _gated_run(settings: Settings, conn_name: str, engine: Engine, sql: str, pur
         raise Blocked({"status": loop_guard["status"], "next_step": f"The {purpose} query: {loop_guard['next_step']}",
                        **loop_guard["extra"]})
     budget = settings.budget
-    res = engine.execute(sql, preview_rows=preview_rows, timeout_s=min(budget.max_runtime_s, QUERY_TIMEOUT_CAP),
-                         max_bytes_billed=engine.max_bytes_for_cost(budget.max_query_usd))
-    paid = res.cost_usd if res.cost_usd is not None else engine.cost_for(res.bytes_processed, res.elapsed_s)
-    store.record_spend({"kind": purpose, "connection": conn_name, "engine": engine.name,
-                        "sql_hash": sql_fingerprint(sql), "cost_usd": paid, "bytes": res.bytes_processed,
-                        "elapsed_s": round(res.elapsed_s, 4), **loop_guard["ledger"]})
+    timeout_s = min(budget.max_runtime_s, QUERY_TIMEOUT_CAP)
+    try:
+        with reservations.reserve(settings, engine, cost=cost, kind=purpose, connection=conn_name,
+                                  sql_hash=sql_fingerprint(sql), timeout_s=timeout_s) as hold:
+            res = engine.execute(sql, preview_rows=preview_rows, timeout_s=timeout_s,
+                                 max_bytes_billed=engine.max_bytes_for_cost(hold.cap(budget.max_query_usd)))
+            paid = res.cost_usd if res.cost_usd is not None else engine.cost_for(res.bytes_processed, res.elapsed_s)
+            hold.settle({"kind": purpose, "connection": conn_name, "engine": engine.name,
+                         "sql_hash": sql_fingerprint(sql), "cost_usd": paid, "bytes": res.bytes_processed,
+                         "elapsed_s": round(res.elapsed_s, 4), **loop_guard["ledger"]})
+    except reservations.OverBudget as exc:
+        raise Blocked({"status": "block", "reason": exc.reason,
+                       "next_step": f"The {purpose} query: {reservations.next_step(exc)}"}) from exc
     return {"rows": res.preview, "columns": res.columns, "elapsed_s": res.elapsed_s, "cost_usd": paid,
             "bytes": res.bytes_processed, "estimate": estimate.as_dict(), "truncated": res.truncated}
 
@@ -503,6 +519,10 @@ def incremental(settings: Settings | None, sql: str, connection: str | None = No
             dialect = dialect_for(settings.connection(connection).engine)
         except ConfigError as exc:
             return _error(str(exc))
+    if dialect == "clickhouse":
+        return _error("gulliver_incremental does not write ClickHouse SQL yet.",
+                      "Use an incremental materialized view or insert per partition by hand, then compare the old and "
+                      "the new table with gulliver_diff.")
     from .sqlsafety import classify as _classify
 
     rendered = lineage.render(sql)[0] if "{{" in sql or "{%" in sql else sql

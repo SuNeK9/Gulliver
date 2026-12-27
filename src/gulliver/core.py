@@ -12,13 +12,14 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from . import __version__, cancel, guard
+from . import __version__, adaptive, cancel, guard, reservations
 from .config import ConfigError, Connection, Settings
 from .engines import Engine, EngineError, TableInfo, dialect_for, get_engine
-from .extrapolate import BANDS, Fit, fit_power_law, overall_confidence
+from .extrapolate import BANDS, Fit, fit_output_rows, fit_power_law, overall_confidence
 from .lint import Finding, _has_aggregation, _outer_select, lint, summarize
 from .sampling import sample_query, sampling_tree
 from .security import policy_for
+from .shape import output_shape
 from .sqlsafety import SYNTAX_ERROR_NEXT_STEP, Statement, base_tables, classify, table_ref
 from .store import Store
 
@@ -45,6 +46,12 @@ def _engine(settings: Settings, connection: str | None, read_only: bool = True) 
         token.attach(engine)
     try:
         yield conn, engine
+    except KeyboardInterrupt:      # Ctrl-C in the CLI: the database does not notice by itself
+        try:
+            engine.interrupt()
+        except Exception:
+            pass
+        raise
     finally:
         if token is not None:
             token.detach(engine)
@@ -113,6 +120,7 @@ def status(settings: Settings, connection: str | None = None) -> dict[str, Any]:
     settings.connection(connection)  # raises ConfigError for an unknown -c name
     spent = _store(settings).spent_today()
     budget = settings.budget
+    held = reservations.open_holds(settings)
     res = {
         "status": "ok",
         "version": __version__,
@@ -120,7 +128,8 @@ def status(settings: Settings, connection: str | None = None) -> dict[str, Any]:
         "default_connection": settings.default_connection,
         "budget": budget.as_dict(),
         "spent_today": spent,
-        "remaining_today_usd": round(max(0.0, budget.day_usd - spent["usd"]), 6),
+        "reserved_now": held,
+        "remaining_today_usd": round(max(0.0, budget.day_usd - spent["usd"] - (held["usd"] or 0.0)), 6),
         "caller": _runaway().caller_status(settings),
         "workflow": WORKFLOW,
         "next_step": "Call gulliver_inspect to see which tables are big, then gulliver_preflight your SQL.",
@@ -331,7 +340,10 @@ def _lower_confidence(fit: Fit, to: str | None = None) -> None:
         return
     fit.confidence = target
     lo, hi = BANDS[target]
-    fit.low, fit.high = fit.value * lo, fit.value * hi
+    if fit.method == "counting":     # its range is a real counting error: only ever widen it
+        fit.low, fit.high = min(fit.low or 0.0, fit.value * lo), max(fit.high or 0.0, fit.value * hi)
+    else:
+        fit.low, fit.high = fit.value * lo, fit.value * hi
 
 
 def _repeated_tables(statement: Statement, dialect: str, only: set[str] | None) -> dict[str, int]:
@@ -347,10 +359,20 @@ def _repeated_tables(statement: Statement, dialect: str, only: set[str] | None) 
 
 def rehearse(settings: Settings, sql: str, connection: str | None = None,
              fractions: list[float] | None = None, sample: str = "largest", method: str = "auto",
-             seed: int = 42, progress: Callable[[int, int, str], None] | None = None) -> dict[str, Any]:
-    """`progress(done, total, message)` is called after each rung (the MCP server turns it into notifications)."""
+             seed: int = 42, progress: Callable[[int, int, str], None] | None = None,
+             adapt: bool = False, max_fraction: float = adaptive.MAX_FRACTION) -> dict[str, Any]:
+    """`progress(done, total, message)` is called after each rung (the MCP server turns it into notifications).
+
+    adapt=True: start at 1% and let each result decide the next step, up to `max_fraction` (see adaptive.py)."""
+    if adapt and fractions:
+        return _error("adaptive and fractions exclude each other.",
+                      "Leave --fractions out to let Gulliver choose the steps, or leave --adaptive out.")
+    if isinstance(max_fraction, bool) or not 0.01 <= max_fraction < 1:
+        return _error(f"--max-fraction must be at least 0.01 and below 1, got {max_fraction}.",
+                      "For example --adaptive --max-fraction 0.3.")
     try:
-        return _rehearse(settings, sql, connection, fractions, sample, method, seed, progress)
+        return _rehearse(settings, sql, connection, fractions, sample, method, seed, progress,
+                         max_fraction if adapt else None)
     except ConfigError as exc:
         return _error(str(exc))
     except EngineError as exc:
@@ -359,7 +381,8 @@ def rehearse(settings: Settings, sql: str, connection: str | None = None,
 
 def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: list[float] | None,
               sample: str, method: str, seed: int,
-              progress: Callable[[int, int, str], None] | None = None) -> dict[str, Any]:
+              progress: Callable[[int, int, str], None] | None = None,
+              max_fraction: float | None = None) -> dict[str, Any]:
     budget = settings.budget
     store = _store(settings)
     conn = settings.connection(connection)
@@ -428,13 +451,20 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
         baseline = engine.baseline_latency()
         rungs: list[dict[str, Any]] = []
         stopped: str | None = None
-        spent = store.spent_today()["usd"]
-        cap = engine.max_bytes_for_cost(budget.max_query_usd)
+        shape = output_shape(statement.select, dialect, only, first_only=(sample == "largest"))
 
-        for fraction in fracs:
+        def rows_fit_of(done: list[dict[str, Any]]) -> Fit:
+            return fit_output_rows([r["fraction"] for r in done], [r["output_rows"] for r in done], shape.kind,
+                                   shape.limit, shape.joins, row_sample=(chosen == "bernoulli"))
+
+        choice: adaptive.Choice | None = None
+        todo = list(fracs) if max_fraction is None else [adaptive.STEPS[0]]
+
+        while todo:
+            fraction = todo.pop(0)
             sampled_sql, sampled_tables = sample_query(
                 statement.select, dialect,
-                lambda ref, occ, f=fraction: engine.sample_clause(f, _occurrence_seed(seed, occ), chosen),
+                lambda ref, occ, f=fraction: engine.sample_clause_for(ref, f, _occurrence_seed(seed, occ), chosen),
                 only, first_only=(sample == "largest"))
             rung_cost = None
             if engine.billed:
@@ -457,26 +487,44 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
             if rung_cost is not None and rung_cost > budget.max_query_usd:
                 stopped = f"the {fraction:.0%} rung alone would cost {_fmt_usd(rung_cost)}"
                 break
-            if rung_cost is not None and spent + rung_cost > budget.day_usd:
-                stopped = "today's budget would be exceeded"
-                break
+            rung_timeout = min(budget.max_runtime_s, REHEARSAL_RUNG_TIMEOUT_S)
             try:
-                res = engine.execute(sampled_sql, preview_rows=0,
-                                     timeout_s=min(budget.max_runtime_s, REHEARSAL_RUNG_TIMEOUT_S),
-                                     max_bytes_billed=cap)
+                with reservations.reserve(settings, engine, cost=rung_cost, kind="rehearsal", connection=conn.name,
+                                          sql_hash=statement.sql_hash, timeout_s=rung_timeout) as hold:
+                    res = engine.execute(sampled_sql, preview_rows=0, timeout_s=rung_timeout,
+                                         max_bytes_billed=engine.max_bytes_for_cost(hold.cap(budget.max_query_usd)))
+                    cost = (res.cost_usd if res.cost_usd is not None
+                            else engine.cost_for(res.bytes_processed, res.elapsed_s))
+                    hold.settle({"kind": "rehearsal", "connection": conn.name, "engine": conn.engine,
+                                 "sql_hash": statement.sql_hash, "fraction": fraction,
+                                 "cost_usd": cost, "bytes": res.bytes_processed, "elapsed_s": round(res.elapsed_s, 4),
+                                 **loop_guard["ledger"]})
+            except reservations.OverBudget as exc:
+                stopped = f"the {fraction:.0%} rung does not fit in {exc}"
+                break
             except EngineError as exc:
+                state = cancel.outcome()
+                if state is not None:
+                    result.update(status="error", error=cancel.MESSAGE, reason="cancelled", database_query=state,
+                                  rungs=rungs, next_step="The rehearsal was cancelled. " + cancel.MEANING[state])
+                    store.save_receipt(result)
+                    return result
                 stopped = f"the {fraction:.0%} rung failed: {guard.scrub_error(settings, conn, sql, dialect, str(exc))}"
                 break
-            cost = res.cost_usd if res.cost_usd is not None else engine.cost_for(res.bytes_processed, res.elapsed_s)
-            spent += cost or 0.0
-            store.record_spend({"kind": "rehearsal", "connection": conn.name, "engine": conn.engine,
-                                "sql_hash": statement.sql_hash, "fraction": fraction,
-                                "cost_usd": cost, "bytes": res.bytes_processed, "elapsed_s": round(res.elapsed_s, 4),
-                                **loop_guard["ledger"]})
             rungs.append({"fraction": fraction, "elapsed_s": round(res.elapsed_s, 4), "output_rows": res.rows,
                           "bytes": res.bytes_processed, "cost_usd": cost, "sampled_tables": sampled_tables})
             if progress is not None:
-                progress(len(rungs), len(fracs), f"{fraction:.0%} sample: {res.rows:,} rows in {res.elapsed_s:.2f}s")
+                progress(len(rungs), len(rungs) + len(todo) + (max_fraction is not None),
+                         f"{fraction:.0%} sample: {res.rows:,} rows in {res.elapsed_s:.2f}s")
+
+            if max_fraction is not None:
+                done = [r["fraction"] for r in rungs]
+                choice = adaptive.next_fraction(
+                    done, [r["output_rows"] for r in rungs], rows_fit_of(rungs),
+                    fit_power_law("runtime_s", done, [r["elapsed_s"] for r in rungs], offset=baseline),
+                    budget.max_runtime_s, max_fraction, small_rows=budget.max_output_rows)
+                if choice.fraction is not None:
+                    todo = [choice.fraction]
 
     if not rungs:
         result.update(status="error", error=f"No rung could run: {stopped}", lint=[f.as_dict() for f in findings],
@@ -486,7 +534,7 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
     fs = [r["fraction"] for r in rungs]
     fits: list[Fit] = [
         fit_power_law("runtime_s", fs, [r["elapsed_s"] for r in rungs], offset=baseline),
-        fit_power_law("output_rows", fs, [r["output_rows"] for r in rungs]),
+        rows_fit_of(rungs),
     ]
     if any(r["bytes"] for r in rungs):
         fits.append(fit_power_law("bytes", fs, [r["bytes"] for r in rungs]))
@@ -521,7 +569,8 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
     rows_fit = by_name["output_rows"]
     outer = _outer_select(statement.select)
     capped = False
-    if outer is not None and _has_aggregation(outer) and rows_fit.value is not None:
+    if (outer is not None and _has_aggregation(outer) and rows_fit.value is not None
+            and rows_fit.method == "power_law"):
         observed = max(r["output_rows"] for r in rungs)
         cap = max(observed, full_estimate.rows or 0)
         if cap and rows_fit.value > cap * 1.5:
@@ -544,16 +593,20 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
                                   "so a join between them grows with fraction^2 (exponent ~2) and the noise of both "
                                   "samples multiplies; the default --sample largest gives a tighter range.")
             for fit in (rows_fit, runtime_fit):
-                _lower_confidence(fit, "low")
+                if fit.method == "power_law":
+                    _lower_confidence(fit, "low")
 
     sampled_rows = (largest_rows or 0) * rungs[0]["fraction"]
     # flat or capped (grouped) results need few rows; growing ones do not
     flat = capped or (rows_fit.exponent is not None and rows_fit.exponent < 0.3)
     if largest_rows and sampled_rows < FEW_SAMPLED_ROWS and not flat:
-        rows_fit.notes.append(f"The smallest rung read only about {sampled_rows:,.0f} rows of the sampled table; "
-                              "with so few rows a skewed key makes the curve noisy, so the range is wider.")
-        for fit in (rows_fit, runtime_fit):
-            _lower_confidence(fit)
+        # a plain count or a number of groups already carries its own error; a curve or a fan-out join does not
+        noisy = rows_fit.method == "power_law" or (rows_fit.method == "counting" and shape.joins)
+        if noisy:
+            rows_fit.notes.append(f"The smallest rung read only about {sampled_rows:,.0f} rows of the sampled table; "
+                                  "with so few rows a skewed key makes the curve noisy, so the range is wider.")
+            _lower_confidence(rows_fit)
+        _lower_confidence(runtime_fit)
 
     predictions = {f.metric: f.as_dict() for f in fits}
     # money: exact dry-run bytes beat extrapolated bytes; otherwise use the engine's cost model
@@ -569,11 +622,20 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
             "high": engine.cost_for(int(bytes_fit.high) if bytes_fit and bytes_fit.high else None, runtime_fit.high),
             "source": "engine cost model on predicted runtime/bytes" if engine.billed else "local engine: no money",
         }
+        if full_estimate.cost_usd is not None and full_estimate.accuracy == "upper_bound":
+            # the engine promises the run costs no more than this, so no prediction may go above it
+            top = full_estimate.cost_usd
+            cost_pred.update({k: top if cost_pred[k] is None else min(cost_pred[k], top) for k in ("value", "high")})
+            cost_pred["low"] = None if cost_pred["low"] is None else min(cost_pred["low"], top)
+            cost_pred["source"] += "; at most the full-query dry run (upper bound)"
     predictions["cost_usd"] = {k: (round(v, 6) if isinstance(v, float) else v) for k, v in cost_pred.items()}
     confidence = overall_confidence(fits)
 
     reasons: list[str] = []
     warn: list[str] = []
+    if not rows_fit.reliable:
+        confidence = "low"
+        warn.append("the number of output rows cannot be extrapolated from a sample: " + rows_fit.notes[0])
     if runtime_fit.value is not None and runtime_fit.value > budget.max_runtime_s:
         reasons.append(f"predicted runtime {runtime_fit.value:,.0f}s is over the limit {budget.max_runtime_s:,.0f}s")
     if cost_pred["value"] is not None and cost_pred["value"] > budget.max_query_usd:
@@ -615,6 +677,9 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
         warnings=warn,
         next_step=next_step,
     )
+    if max_fraction is not None and choice is not None:
+        result["adaptive"] = {"stopped": "budget" if stopped else choice.code, "why": stopped or choice.why,
+                              "steps": fs, "read_fraction": round(sum(fs), 4), "max_fraction": max_fraction}
     if table_notes:
         result["notes"] = table_notes
     store.save_receipt(result)
@@ -717,18 +782,26 @@ def _run(settings: Settings, sql: str, connection: str | None, max_rows: int | N
         if loop_guard["status"] != "ok":
             return finish(loop_guard["status"], loop_guard["next_step"], **loop_guard["extra"])
         pre.update(loop_guard["extra"])
-        cap = engine.max_bytes_for_cost(budget.max_query_usd)
         try:
-            res = engine.execute(sql.strip().rstrip(";") if write else pre["sql"].rstrip(";"),
-                                 preview_rows=preview_rows, timeout_s=budget.max_runtime_s, max_bytes_billed=cap)
+            with reservations.reserve(settings, engine, cost=cost_for_gate, kind="run", connection=conn.name,
+                                      sql_hash=pre["sql_hash"], timeout_s=budget.max_runtime_s) as hold:
+                res = engine.execute(sql.strip().rstrip(";") if write else pre["sql"].rstrip(";"),
+                                     preview_rows=preview_rows, timeout_s=budget.max_runtime_s,
+                                     max_bytes_billed=engine.max_bytes_for_cost(hold.cap(budget.max_query_usd)))
+                cost = res.cost_usd if res.cost_usd is not None else engine.cost_for(res.bytes_processed, res.elapsed_s)
+                hold.settle({"kind": "run", "connection": conn.name, "engine": conn.engine, "sql_hash": pre["sql_hash"],
+                             "cost_usd": cost, "bytes": res.bytes_processed, "elapsed_s": round(res.elapsed_s, 4),
+                             **loop_guard["ledger"]})
+        except reservations.OverBudget as exc:
+            return finish("block", reservations.next_step(exc), reason=exc.reason)
         except EngineError as exc:
+            state = cancel.outcome()
+            if state is not None:
+                return finish("error", "The run was cancelled. " + cancel.MEANING[state], error=cancel.MESSAGE,
+                              reason="cancelled", database_query=state)
             # engines quote the value that failed: scrub it like a preview before the agent or the receipt sees it
             return finish("error", "The run failed (nothing was returned). Read the error, fix the SQL, preflight again.",
                           error=guard.scrub_error(settings, conn, sql, dialect_for(conn.engine), str(exc)))
-        cost = res.cost_usd if res.cost_usd is not None else engine.cost_for(res.bytes_processed, res.elapsed_s)
-    store.record_spend({"kind": "run", "connection": conn.name, "engine": conn.engine, "sql_hash": pre["sql_hash"],
-                        "cost_usd": cost, "bytes": res.bytes_processed, "elapsed_s": round(res.elapsed_s, 4),
-                        **loop_guard["ledger"]})
 
     actual = {"runtime_s": round(res.elapsed_s, 4), "rows": res.rows, "bytes": res.bytes_processed,
               "cost_usd": round(cost, 6) if cost is not None else None}

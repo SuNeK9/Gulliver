@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import re
 import time
+from concurrent.futures import TimeoutError as FutureTimeout
 from typing import Any
 
 from ..config import Connection
 from ..identifiers import parse_table_ref
-from .base import EXACT, Engine, EngineError, Estimate, ExecResult, MissingDriver, TableInfo
+from .base import EXACT, LOWER_BOUND, UNKNOWN, UPPER_BOUND, Engine, EngineError, Estimate, ExecResult, MissingDriver, TableInfo
 
 TIB = 1024**4
 MIN_BILLED_PER_TABLE = 10 * 1024**2  # BigQuery bills at least 10 MiB per referenced table
@@ -31,6 +32,8 @@ class BigQueryEngine(Engine):
 
     def __init__(self, connection: Connection, read_only: bool = True, _client: Any = None):
         super().__init__(connection, read_only)
+        self._job: Any = None            # the job that runs now
+        self._stop = False               # cancelled before the job had an id
         self.price_per_tib = float(self.params.get("price_per_tib_usd", 6.25))
         if _client is not None:
             self.client = _client
@@ -110,8 +113,44 @@ class BigQueryEngine(Engine):
         notes = [f"on-demand price {self.price_per_tib} USD/TiB; with capacity (slot) pricing the money cost differs"]
         if billed != processed:
             notes.append("BigQuery bills at least 10 MiB per referenced table")
-        return Estimate(bytes=processed, rows=None, cost_usd=self.cost_for(billed, None), accuracy=EXACT,
+        accuracy, why = self._dry_run_accuracy(job)
+        if why:
+            notes.append(why)
+        return Estimate(bytes=processed, rows=None, cost_usd=self.cost_for(billed, None), accuracy=accuracy,
                         source="bigquery dry run", notes=notes)
+
+    def _dry_run_accuracy(self, job: Any) -> tuple[str, str | None]:
+        """How far to trust the bytes of a dry run. BigQuery says so itself (totalBytesProcessedAccuracy); on
+        clustered tables it only knows which blocks it can skip while it runs, so the bytes are an upper bound.
+        When the answer has no such field, look at the tables: `exact` needs all of them to be plain and
+        unclustered."""
+        stats = (getattr(job, "_properties", None) or {}).get("statistics") or {}
+        said = str((stats.get("query") or {}).get("totalBytesProcessedAccuracy") or "").upper()
+        if said == "PRECISE":
+            return EXACT, None
+        if said == "UPPER_BOUND":
+            return UPPER_BOUND, "BigQuery reports these bytes as an upper bound (clustered tables): the run can cost less"
+        if said == "LOWER_BOUND":
+            return LOWER_BOUND, ("BigQuery reports these bytes as a lower bound: the run can cost more, up to the "
+                                 "maximum_bytes_billed cap of your budget")
+        if said:
+            return UNKNOWN, "BigQuery does not say how accurate these bytes are"
+        clustered, unsure = [], False
+        for ref in getattr(job, "referenced_tables", None) or []:
+            try:
+                table = self.client.get_table(ref)
+            except Exception:
+                unsure = True
+                continue
+            if getattr(table, "clustering_fields", None):
+                clustered.append(str(getattr(ref, "table_id", ref)))
+            elif str(getattr(table, "table_type", None) or "TABLE").upper() != "TABLE":
+                unsure = True
+        if clustered:
+            return UPPER_BOUND, f"clustered ({', '.join(clustered)}): the run can skip blocks and cost less"
+        if unsure:
+            return UNKNOWN, "BigQuery did not say how accurate these bytes are, and not every table could be checked"
+        return EXACT, None
 
     def cost_for(self, bytes_processed: int | None, runtime_s: float | None) -> float | None:
         if bytes_processed is None:
@@ -122,17 +161,43 @@ class BigQueryEngine(Engine):
         return int(usd / self.price_per_tib * TIB)
 
     # -- execution -----------------------------------------------------------------
+    def interrupt(self) -> str:
+        """jobs.cancel, then wait for the job to be DONE. BigQuery may bill a cancelled job up to its full cost."""
+        self._stop = True
+        job = self._job
+        return "nothing_running" if job is None else self._cancel(job)
+
+    @staticmethod
+    def _cancel(job: Any) -> str:
+        job.cancel()
+        for _ in range(50):
+            job.reload()
+            if str(getattr(job, "state", "")).upper() == "DONE":
+                return "stopped"
+            time.sleep(0.2)
+        return "unknown"
+
     def execute(self, sql: str, preview_rows: int, timeout_s: float | None = None,
                 max_bytes_billed: int | None = None) -> ExecResult:
         cfg: dict[str, Any] = {"use_query_cache": False}
         if max_bytes_billed:
             cfg["maximum_bytes_billed"] = int(max(max_bytes_billed, MIN_BILLED_PER_TABLE))
+        if timeout_s:      # without it a job runs on after the client has given up waiting
+            cfg["job_timeout_ms"] = int(timeout_s * 1000)
         if self.tags:  # job labels show up in INFORMATION_SCHEMA.JOBS and the billing export
             cfg["labels"] = job_labels(self.tags)
         start = time.perf_counter()
         try:
-            job = self.client.query(sql, job_config=self._job_config(**cfg))
-            result = job.result(timeout=timeout_s, page_size=10_000)
+            self._stop = False
+            job = self._job = self.client.query(sql, job_config=self._job_config(**cfg))
+            if self._stop:
+                self._cancel(job)
+                raise EngineError("Cancelled before the query started.")
+            try:
+                result = job.result(timeout=timeout_s, page_size=10_000)
+            except FutureTimeout as exc:
+                raise EngineError(f"Stopped after {timeout_s:.0f}s (time limit). The job in BigQuery: "
+                                  f"{self._cancel(job)}.") from exc
             columns = [f.name for f in (getattr(result, "schema", None) or [])]
             preview: list[dict[str, Any]] = []
             total = 0
@@ -141,8 +206,12 @@ class BigQueryEngine(Engine):
                     values = list(row.values()) if hasattr(row, "values") else list(row)
                     preview.append({c: _jsonable(v) for c, v in zip(columns, values, strict=False)})
                 total += 1
+        except EngineError:
+            raise
         except Exception as exc:
             raise EngineError(_bq_error(exc)) from exc
+        finally:
+            self._job = None
         billed = getattr(job, "total_bytes_billed", None)
         processed = getattr(job, "total_bytes_processed", None)
         return ExecResult(columns=columns, preview=preview, rows=total, elapsed_s=time.perf_counter() - start,

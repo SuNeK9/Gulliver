@@ -38,7 +38,7 @@ MAX_MARKDOWN = 60_000  # GitHub comments stop at 65,536 characters
 SKIP_RULES = frozenset({"GV002"})
 FLAG_KINDS = ("cost", "breaking", "breaking_with_downstream", "new_lint_error", "new_lint_warning", "superlinear",
               "not_compiled", "project_rule", "exposure")
-ACCURACY_ORDER = ["exact", "upper_bound", "heuristic", "unknown"]
+ACCURACY_ORDER = ["exact", "upper_bound", "lower_bound", "heuristic", "unknown"]
 CLAUSES = {"with": "WITH (CTEs)", "with_": "WITH (CTEs)", "from": "FROM", "from_": "FROM", "joins": "JOIN",
            "where": "WHERE", "group": "GROUP BY", "having": "HAVING", "qualify": "QUALIFY", "distinct": "DISTINCT",
            "limit": "LIMIT", "offset": "OFFSET", "order": "ORDER BY", "laterals": "LATERAL", "pivots": "PIVOT"}
@@ -990,7 +990,7 @@ def add_arguments(p: Any) -> None:
                                       "(GP001+) and the exposures the change reaches")
     p.add_argument("--rehearse", action="store_true", help="Also run changed models on 1%% and 3%% samples")
     p.add_argument("--dialect", default=None, choices=sorted(DIALECTS),
-                   help="duckdb, postgres, bigquery or snowflake (default: connection's)")
+                   help="duckdb, postgres, bigquery, snowflake or clickhouse (default: connection's)")
     p.add_argument("--format", choices=["markdown", "json"], default="markdown", help="Format written by -o")
     p.add_argument("-o", "--output", metavar="PATH", help="Write the report to PATH")
     p.add_argument("--fail-on", help="Comma-separated: " + ", ".join(FLAG_KINDS) + " (or none)")

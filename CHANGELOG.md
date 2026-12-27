@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- `gulliver rehearse` predicts output rows from what the SQL says about their growth and from how many rows were really counted, instead of a fixed x0.7-1.5 band around a curve. On 1,146 held-out rehearsals it declined 57 and the true row count was inside the range in 95% of the others (0.6.4: 67% of all). `prediction.output_rows.method` says what the prediction rests on (`counting`, `key_growth`, `fixed`, `power_law`, `none`). A few matches in a sample no longer give `high` confidence, no matches gives a range instead of "0 rows", and `DISTINCT` and `GROUP BY` level off as they should, in block samples too. For `HAVING`, `QUALIFY` and filters on a window function the value is now `null` with `reliable: false`: a sample cannot tell how many groups pass.
+
+### Fixed
+- Cancelling a call now stops the query on Postgres, BigQuery, Snowflake and ClickHouse too; before, only DuckDB did and the others ran on. Gulliver then asks the database whether the query is gone and puts the answer in the receipt (`database_query`: `stopped`, `requested`, `unknown` or `unsupported`). A BigQuery job that passes the time limit is cancelled as well; before, it kept running after Gulliver had stopped waiting. Ctrl-C in the CLI does the same. See [docs/features/mcp-native.md](docs/features/mcp-native.md).
+- Agents that run at the same time can no longer spend the same budget twice. Each execution on a billed engine now takes a hold under one lock before it starts, and settles it with the real cost. Before, ten processes with a $3 day budget could all pass the gate and spend $10; now three run and seven get `block` with `reason: budget_reserved`. Killed, cancelled and timed-out queries are booked at the held amount (`kind: interrupted`, `assumed: true`), the velocity limit counts running queries, and `gulliver status` shows `reserved_now`. See [docs/features/runaway.md](docs/features/runaway.md).
+- The ledger and audit files are now locked on Windows too, so parallel writers cannot break the hash chain there.
+- BigQuery estimates are no longer always called `exact`. The label is now the one BigQuery reports in the dry run (`totalBytesProcessedAccuracy`), so queries on clustered tables say `upper_bound`; without that field Gulliver says `exact` only when every table is checked and unclustered. A rehearsal never predicts more money than such an upper bound. Tested with fakes and the real driver's response class, not against a live project.
+
+### Added
+- `gulliver report [--days 30] [--format markdown|html] [-o FILE]`: one cost report from the local ledger and receipts. Spend per agent, kind, day and query; when today's budget runs out at this pace; a range for the next 30 days (only after 5 complete days); how good the predictions were; and what rewrites saved, with savings that were measured kept apart from savings against an estimate, and losses shown as losses. Blocked queries are listed as "not spent", not as a saving. See [docs/features/report.md](docs/features/report.md).
+- `gulliver rehearse --adaptive` (MCP `adaptive: true`): start at 1% and let each result decide the next sample, up to `--max-fraction` (default 30%). It says why it stopped (`adaptive.stopped`). On held-out data plain scans and joins read 1.4% of the table instead of 14% with the same coverage; groups read more and get a tighter range. The fixed 1%, 3%, 10% ladder stays the default. See [BENCHMARKS.md](BENCHMARKS.md).
+- ClickHouse: `inspect`, `lint`, `preflight`, `rehearse`, `run`, `check`, `diff`, `profile` and `verify-answer`, with a pruned byte estimate, seeded row and block samples that ClickHouse itself does not offer, a server-side time limit and `KILL QUERY` on cancel. Table functions that read files, URLs or other servers and `SETTINGS` clauses are refused, because ClickHouse's `readonly` allows them. Tested in CI against a live server. No rewrites or `incremental` yet; see [docs/features/clickhouse.md](docs/features/clickhouse.md) for the status of each part.
+- `bench/rehearsal_accuracy.py` and [BENCHMARKS.md](BENCHMARKS.md): a local, seeded accuracy benchmark with a development split and two held-out splits, weak spots included.
+
 ## 0.6.4 - 2026-12-05
 
 ### Changed
