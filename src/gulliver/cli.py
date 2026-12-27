@@ -24,7 +24,7 @@ def _read_sql(args: argparse.Namespace) -> str:
         path = Path(args.file)
         if not path.exists():
             raise ValueError(f"SQL file not found: {args.file}")
-        if not path.is_file():
+        if path.is_dir():      # not `is_file`: a pipe such as -f <(...) is no regular file, but can be read
             raise ValueError(f"SQL path is not a file: {args.file}")
         try:
             # utf-8-sig: editors on Windows save .sql files with a byte order mark

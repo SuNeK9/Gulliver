@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `incremental` with `partition_overwrite` keeps the start of the oldest period: the generated filter is `>=` instead of `>`, so with a DATE column the whole oldest day is no longer left out, and with a TIMESTAMP the rows exactly at the start are kept. Thanks to @draarivpatel-ui! (#308)
+- `check` refuses an empty column name in `--unique`, `--not-null`, `--accepted`, `--range` and `--fresh` with `status: error` and an example. Before, `--not-null ""` checked nothing and reported "All checks passed". Thanks to @umang-jpg! (#120, #303)
+- `impact`, `lineage` and `drift` with a `--manifest` that is missing, a folder, not UTF-8, not valid JSON or without models give `status: error` with the file name and a `next_step`, instead of a raw Python error or an all-clear. Thanks to @adsk-y! (#237, #240)
+- `-f` with a missing file or a folder gives `status: error` with the path and exit 1 instead of a traceback. Thanks to @zzheng0823-lgtm! (#250, #253)
+- `review -o PATH` with a folder, a missing folder or a path that cannot be written gives the same clear error as the other commands. Thanks to @While1729, and to @abhicodes-007 who sent the same fix! (#258, #259, #260)
+
+### Added
+- Russian translation of the quick start. Thanks to @adsk-y! (#159, #241)
+
 ## 0.7.0 - 2026-12-27
 
 ### Changed

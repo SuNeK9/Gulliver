@@ -124,13 +124,15 @@ def load_models(models_dir: str | None = None, manifest: str | None = None,
     models: dict[str, Model] = {}
     if manifest:
         path = Path(manifest)
-        if not path.is_file():
+        if path.is_dir() or not path.exists():
             raise ManifestError(f"dbt manifest not found: {manifest} (missing path or a folder)")
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             raise ManifestError(f"dbt manifest is not valid JSON: {manifest} "
                                 f"(line {exc.lineno}, column {exc.colno})") from exc
+        except UnicodeDecodeError as exc:
+            raise ManifestError(f"dbt manifest is not UTF-8 text: {manifest} (byte {exc.start})") from exc
         if not isinstance(data, dict):
             raise ManifestError(f"No models found in dbt manifest: {manifest} (not a JSON object)")
         nodes = data.get("nodes") or {}

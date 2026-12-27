@@ -227,7 +227,11 @@ def test_bad_manifest_refused_by_impact_lineage_and_drift(tmp_path, state, capsy
     nodes_list = tmp_path / "nodes-list.json"
     nodes_list.write_text('{"nodes": []}', encoding="utf-8")
 
+    latin = tmp_path / "latin.json"
+    latin.write_bytes(b'{"nodes": "\xe9"}')
+
     cases = [
+        (str(latin), "dbt manifest is not UTF-8 text:"),
         (str(tmp_path / "target" / "manifest.jsn"), "dbt manifest not found:"),
         (str(folder), "dbt manifest not found:"),
         (str(bad), "dbt manifest is not valid JSON:"),
@@ -247,7 +251,8 @@ def test_bad_manifest_refused_by_impact_lineage_and_drift(tmp_path, state, capsy
             assert res["next_step"] == MANIFEST_NEXT_STEP
 
     assert main(["impact", "raw.users.id", "--manifest", str(bad), "--json"]) == 1
-    assert f"dbt manifest is not valid JSON: {bad}" in capsys.readouterr().out
+    # parsed first: JSON escapes the backslashes of a Windows path
+    assert json.loads(capsys.readouterr().out)["error"].startswith(f"dbt manifest is not valid JSON: {bad}")
 
 
 def test_valid_manifest_still_works(tmp_path):

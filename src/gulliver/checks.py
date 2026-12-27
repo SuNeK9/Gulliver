@@ -374,18 +374,19 @@ def _relationship(text: str) -> tuple[str, tuple[str, ...]]:
 
 
 
-def require_column(option: str, column: str, raw: str, example: str)-> str:
-     column = column.strip()
-     if not column:
-         raise UsageError(
-          f"{option} needs a non-empty column name, currently got {raw!r}",example,)
-     return column
+def _column(option: str, column: str, raw: str, example: str) -> str:
+    """The column name before `=`, refused when it is empty."""
+    column = column.strip()
+    if not column:
+        raise UsageError(f"{option} needs a column name, got {raw!r}", example)
+    return column
 
 
-def parse_columns(value:str,option:str,example:str)->list[str]:
-    columns = [column.strip() for column in value.split(",")]
-    if any(not column for column in columns):
-        raise UsageError(f"{option} needs  non empty column names, got {value!r}",example,)
+def _columns(option: str, raw: str, example: str) -> list[str]:
+    """A comma-separated list of column names. An empty one is refused: a check on nothing would always pass."""
+    columns = [column.strip() for column in raw.split(",")]
+    if not all(columns):
+        raise UsageError(f"{option} needs column names without empty parts, got {raw!r}", example)
     return columns
 
 
@@ -403,41 +404,22 @@ def parse_spec(unique: list[str] | None = None, not_null: list[str] | None = Non
         raise ValueError(f"max_change needs a finite number, 0 or more, got {max_change_pct!r}")
     spec = CheckSpec(min_rows=min_rows, max_change_pct=max_change_pct)
     for u in unique or []:
-        columns = parse_columns(u,
-                               "--unique",
-        "Pass --unique column, e.g. --unique id.",)
-        spec.unique.append(columns)
+        spec.unique.append(_columns("--unique", u, "Pass --unique column, e.g. --unique id."))
     for n in not_null or []:
-        columns = parse_columns(      n,
-        "--not-null",
-        "Pass --not-null column, e.g. --not-null email.",)
-        spec.not_null.extend(columns)
-
+        spec.not_null.extend(_columns("--not-null", n, "Pass --not-null column, e.g. --not-null email."))
     for a in accepted or []:
+        example = "Pass --accepted col=a|b|c, e.g. --accepted status=new|paid."
         col, _, values = a.partition("=")
-        col = require_column(
-        "--accepted",
-        col,
-        a,
-        "Pass --accepted col=a|b|c, e.g. --accepted status=new|paid.",
-    )
+        column = _column("--accepted", col, a, example)
         if not values:
-            raise UsageError(f"--accepted needs col=a|b|c, got '{a}'",
-                             "Pass --accepted col=a|b|c, e.g. --accepted status=new|paid.")
-        spec.accepted[col] = values.split("|")
+            raise UsageError(f"--accepted needs col=a|b|c, got '{a}'", example)
+        spec.accepted[column] = values.split("|")
     for r in ranges or []:
+        example = "Pass --range col=min:max, e.g. --range amount=0:1000."
         col, sep, bounds = r.partition("=")
-
-        column = require_column(
-    "--range",
-    col,
-    r,
-    "Pass --range col=min:max, e.g. --range amount=0:1000.",
-)
+        column = _column("--range", col, r, example)
         if not sep or ":" not in bounds:
-            raise UsageError(f"--range needs col=min:max (either side may be empty), got '{r}'",
-                             "Pass --range col=min:max, e.g. --range amount=0:1000.")
-
+            raise UsageError(f"--range needs col=min:max (either side may be empty), got '{r}'", example)
         lo_text, _, hi_text = bounds.partition(":")
         lo = _range_bound(column, lo_text) if lo_text.strip() else None
         hi = _range_bound(column, hi_text) if hi_text.strip() else None
@@ -452,12 +434,7 @@ def parse_spec(unique: list[str] | None = None, not_null: list[str] | None = Non
     for f in fresh or []:
         col, sep, age = f.partition("=")
         example = "Pass --fresh col=age, e.g. --fresh ts=24h."
-        column = require_column(
-        "--fresh",
-        col,
-        f,
-        example,
-    )
+        column = _column("--fresh", col, f, example)
         if not sep or not age.strip():
             raise UsageError(f"--fresh needs col=age, got '{f}'", example)
         try:

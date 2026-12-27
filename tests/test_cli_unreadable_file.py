@@ -1,6 +1,8 @@
 """Unreadable `-f/--file` paths must give a clean status:error, never a traceback (issue #250)."""
 
 import json
+import os
+import threading
 
 import pytest
 
@@ -69,3 +71,15 @@ def test_unreadable_sql_file_reports_error_on_os_error(state, capsys, tmp_path, 
     assert data["status"] == "error"
     assert str(sql) in data["error"]
     assert "Traceback" not in captured.err
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes on Windows")
+def test_a_pipe_can_still_be_read(state, capsys, tmp_path):
+    """`-f <(generate-sql)` gives a pipe, which exists but is not a regular file."""
+    pipe = tmp_path / "pipe.sql"
+    os.mkfifo(pipe)
+    writer = threading.Thread(target=lambda: pipe.write_text("select 1 as one", encoding="utf-8"))
+    writer.start()
+    assert main(["translate", "-f", str(pipe), "--to", "bigquery", "--json"]) == 0
+    writer.join()
+    assert json.loads(capsys.readouterr().out)["sql"].lower().split() == ["select", "1", "as", "one"]
