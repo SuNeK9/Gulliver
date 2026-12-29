@@ -14,6 +14,9 @@
 - When the engine does not know a table or column, `gulliver_preflight` answers with `did_you_mean` and the names that do exist.
 - Without any database configured, `gulliver_status` and `gulliver_inspect` say so and what to do, instead of showing an empty database.
 
+### Fixed
+- On ClickHouse, a rehearsal of a view (or another table without row positions) counts as the row-level sample it is. Before, with `--method system` it was treated as a block sample, and its range for the output rows could miss the truth.
+
 ## 0.7.1 - 2026-12-27
 
 ### Fixed

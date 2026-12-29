@@ -24,14 +24,15 @@ _SUFFIXES = (".duckdb", ".ddb", ".db", ".sqlite", ".sqlite3")
 _MAX_FILES = 20
 _MAX_DEPTH = 3
 _SECRET_PARAM = re.compile(r"pass|secret|token|key|credential", re.I)
-PASSWORD_ENV = {"postgres": "PGPASSWORD", "snowflake": "SNOWFLAKE_PASSWORD", "clickhouse": "CLICKHOUSE_PASSWORD"}
+LOGIN_ENV = {"postgres": "PGPASSWORD", "snowflake": "SNOWFLAKE_PASSWORD", "clickhouse": "CLICKHOUSE_PASSWORD"}
 
 
 class Found(dict):
     """One candidate: name, engine, params (safe to print and write), source, and what the human still has to do."""
 
 
-def _strip_password(dsn: str) -> tuple[str, bool]:
+def safe_dsn(dsn: str) -> tuple[str, bool]:
+    """The DSN without its password or tokens, and whether there was one."""
     parts = urlsplit(dsn)
     query = parse_qsl(parts.query, keep_blank_values=True)
     kept = [(k, v) for k, v in query if not _SECRET_PARAM.search(k)]
@@ -46,11 +47,13 @@ def _strip_password(dsn: str) -> tuple[str, bool]:
 
 def _from_dsn(dsn: str, name: str, source: str) -> Found | None:
     dsn = dsn.strip()
+    if "://" not in dsn and not os.path.isfile(dsn):     # may be `host=... password=...`: never show that
+        return None
     scheme = dsn.split("://", 1)[0].lower() if "://" in dsn else ""
     if "+" in scheme:       # SQLAlchemy: postgresql+psycopg2://
         dsn = scheme.split("+", 1)[0] + dsn[len(scheme):]
     try:
-        clean, had_password = _strip_password(dsn) if "://" in dsn else (dsn, False)
+        clean, cut = safe_dsn(dsn) if "://" in dsn else (dsn, False)
         conn = connection_from_dsn(clean, name)
     except (ConfigError, ValueError):
         return Found(name=name, engine=scheme.split("+", 1)[0] or "unknown", source=source, supported=False,
@@ -58,8 +61,8 @@ def _from_dsn(dsn: str, name: str, source: str) -> Found | None:
     if conn.engine == "duckdb" and conn.params.get("path") == ":memory:":
         return None
     out = Found(name=name, engine=conn.engine, params=dict(conn.params), source=source, supported=True)
-    if had_password and conn.engine in PASSWORD_ENV:
-        out["set_env"] = PASSWORD_ENV[conn.engine]
+    if cut and conn.engine in LOGIN_ENV:
+        out["set_env"] = LOGIN_ENV[conn.engine]
     return out
 
 

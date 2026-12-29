@@ -41,8 +41,12 @@ def test_dsn_password_is_never_returned(project):
 
 
 def test_secret_in_a_dsn_parameter_is_removed():
-    clean, removed = discover._strip_password("postgresql://u@h/d?password=abc&sslmode=require")
+    clean, removed = discover.safe_dsn("postgresql://u@h/d?password=abc&sslmode=require")
     assert clean == "postgresql://u@h/d?sslmode=require" and removed
+
+
+def test_a_libpq_string_is_not_shown_as_a_file(project):
+    assert _find(project, {"DATABASE_URL": "host=h dbname=d password=pw"}) == {}
 
 
 def test_dotenv_and_unsupported_databases(project):
@@ -206,6 +210,8 @@ def test_all_means_the_detected_ones(project, configured):
 def test_setup_refuses_a_password_and_an_empty_config(project):
     with pytest.raises(ConfigError, match="password"):
         setup_agents.server_command(load_settings(), dsn="postgresql://a:pw@h/d")
+    with pytest.raises(ConfigError, match="password"):
+        setup_agents.server_command(load_settings(), dsn="host=h password=pw")
     with pytest.raises(ConfigError, match="discover"):
         setup_agents.server_command(load_settings())
     assert "Unknown agent" in _setup(project, load_settings(), "nope")["error"]

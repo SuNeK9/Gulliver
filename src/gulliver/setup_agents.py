@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import ConfigError, Settings, find_config_file, tomllib
-from .discover import PASSWORD_ENV
+from .discover import LOGIN_ENV
 
 NAME = "gulliver"
 EXTRAS = {"postgres": "postgres", "bigquery": "bigquery", "snowflake": "snowflake", "clickhouse": "clickhouse"}
@@ -87,9 +88,9 @@ def server_command(settings: Settings, dsn: str | None = None, config: str | Non
     """The command that starts the MCP server with this configuration, and the drivers its connections need."""
     path = find_config_file(config)
     if dsn:
-        from .discover import _strip_password
+        from .discover import safe_dsn
 
-        if "://" in dsn and _strip_password(dsn)[1]:
+        if safe_dsn(dsn)[1] if "://" in dsn else re.search(r"pass(word|wd)?\s*=", dsn, re.I):
             raise ConfigError("The DSN holds a password, and setup does not write passwords into agent files. Leave it "
                               "out of the DSN and set it in the environment (PGPASSWORD, CLICKHOUSE_PASSWORD, ...).")
         args = ["--dsn", dsn if "://" in dsn else os.path.abspath(dsn)]
@@ -196,7 +197,7 @@ def setup(settings: Settings, agents: list[str] | None = None, every: bool = Fal
                 "next_step": f"Use one of: {', '.join(AGENTS)}. For another MCP client, run gulliver setup cursor "
                              "--dry-run and use that JSON."}
     server = server_command(settings, dsn=dsn, config=config, which=which)
-    env = sorted({PASSWORD_ENV[c.engine] for c in settings.connections.values() if c.engine in PASSWORD_ENV})
+    env = sorted({LOGIN_ENV[c.engine] for c in settings.connections.values() if c.engine in LOGIN_ENV})
     results = []
     for name in dict.fromkeys(agents or found):
         agent = AGENTS[name]

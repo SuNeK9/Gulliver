@@ -470,9 +470,11 @@ def _rehearse(settings: Settings, sql: str, connection: str | None, fractions: l
         stopped: str | None = None
         shape = output_shape(statement.select, dialect, only, first_only=(sample == "largest"))
 
+        by_row = all(engine.samples_rows(t, chosen) for t in statement.tables if only is None or t.lower() in only)
+
         def rows_fit_of(done: list[dict[str, Any]]) -> Fit:
             return fit_output_rows([r["fraction"] for r in done], [r["output_rows"] for r in done], shape.kind,
-                                   shape.limit, shape.joins, row_sample=(chosen == "bernoulli"))
+                                   shape.limit, shape.joins, row_sample=by_row)
 
         choice: adaptive.Choice | None = None
         todo = list(fracs) if max_fraction is None else [adaptive.STEPS[0]]

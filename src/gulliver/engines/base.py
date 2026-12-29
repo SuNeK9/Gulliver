@@ -153,6 +153,10 @@ class Engine(ABC):
         """`sample_clause` for one table, for engines where it depends on the kind of table."""
         return self.sample_clause(fraction, seed, method)
 
+    def samples_rows(self, ref: str, method: str) -> bool:
+        """True when `sample_clause_for` decides row by row for this table, False when it takes whole blocks."""
+        return method == "bernoulli"
+
     def supported_methods(self) -> tuple[str, ...]:
         return ("system", "bernoulli")
 
