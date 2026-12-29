@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Null-safe equality counts as a join key: `where a.id is not distinct from b.id` is no longer reported as a join without a condition (GV003, which blocked the query), and `join ... on a.id is not distinct from b.id` no longer gets the non-equi-join warning (GV008). ClickHouse's `<=>` counts too. Thanks to @draarivpatel-ui! (#330)
+
 ## 0.8.0 - 2026-12-29
 
 ### Changed
