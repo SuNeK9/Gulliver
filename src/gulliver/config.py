@@ -192,6 +192,15 @@ def _redact_dsn(dsn: str) -> str:
     return dsn
 
 
+def is_sqlite_file(path: str | os.PathLike[str]) -> bool:
+    """True for a SQLite database, by its first bytes; by its name when there is no file yet."""
+    try:
+        with open(path, "rb") as fh:
+            return fh.read(16) == b"SQLite format 3\x00"
+    except OSError:
+        return str(path).lower().endswith((".sqlite", ".sqlite3"))
+
+
 def connection_from_dsn(dsn: str, name: str = "default") -> Connection:
     """Turn a DSN string into a Connection.
 
@@ -200,12 +209,13 @@ def connection_from_dsn(dsn: str, name: str = "default") -> Connection:
     bigquery://my-project?location=EU
     snowflake://ACCOUNT?warehouse=WH&database=DB&schema=PUBLIC&user=ME
     clickhouse://user@host:8123/db?secure=true  (password via CLICKHOUSE_PASSWORD)
+    sqlite:///app.db (from the current folder)   sqlite:////abs/path/app.db   path/to/app.sqlite
     """
     dsn = dsn.strip()
     if dsn in ("", ":memory:", "duckdb://:memory:", "duckdb://"):
         return Connection(name, "duckdb", {"path": ":memory:"})
     if "://" not in dsn:
-        return Connection(name, "duckdb", {"path": dsn})
+        return Connection(name, "sqlite" if is_sqlite_file(dsn) else "duckdb", {"path": dsn})
     parsed = urlparse(dsn)
     scheme = parsed.scheme.lower()
     query = {k: v[-1] for k, v in parse_qs(parsed.query).items()}
@@ -214,6 +224,13 @@ def connection_from_dsn(dsn: str, name: str = "default") -> Connection:
         if path.startswith("/") and dsn.startswith("duckdb:///"):
             path = parsed.path
         return Connection(name, "duckdb", {"path": path, **query})
+    if scheme == "sqlite":
+        # As in SQLAlchemy: three slashes and a relative path, four slashes and an absolute one. Many people write an
+        # absolute path after three; take it when only that one exists.
+        path = unquote(parsed.netloc + parsed.path[0 if parsed.netloc else 1:])
+        if not os.path.exists(path) and os.path.exists("/" + path):
+            path = "/" + path
+        return Connection(name, "sqlite", {"path": path, **query})
     if scheme in ("postgres", "postgresql"):
         return Connection(name, "postgres", {"dsn": dsn})
     if scheme == "bigquery":
@@ -225,7 +242,8 @@ def connection_from_dsn(dsn: str, name: str = "default") -> Connection:
         given = {"host": parsed.hostname, "port": parsed.port, "user": unquote(parsed.username or "") or None,
                  "password": unquote(parsed.password or "") or None, "database": parsed.path.strip("/") or None}
         return Connection(name, "clickhouse", {**{k: v for k, v in given.items() if v is not None}, **query})
-    raise ConfigError(f"Unsupported DSN scheme '{scheme}'. Use duckdb, postgresql, bigquery, snowflake or clickhouse.")
+    raise ConfigError(f"Unsupported DSN scheme '{scheme}'. Use duckdb, postgresql, bigquery, snowflake, clickhouse "
+                      "or sqlite.")
 
 
 def _resolve_explicit_config(raw: str | os.PathLike[str]) -> Path:

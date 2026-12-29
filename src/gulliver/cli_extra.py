@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from typing import Any
 
 from .config import Settings
@@ -45,6 +46,23 @@ def add_arguments(sub: Any, add_sql_args: Any, dialects: list[str]) -> None:
     p.add_argument("--tolerance", type=float, default=0.0,
                    help="Relative difference allowed for the total (0-1; 0.01 = 1%%, default 0)")
     p.add_argument("--max-checks", type=int, default=8, help="Gated join and NULL queries to run (0-20, default 8)")
+
+    p = sub.add_parser("health", help="Postgres health: invalid, duplicate and unused indexes, vacuum, wraparound, "
+                                      "sequences, connections, replication (exit 4 = an urgent problem)")
+    p.add_argument("--checks", metavar="NAMES", help="Only these checks, comma-separated (default: all)")
+    p.add_argument("--limit", type=int, default=25, help="Findings to print, worst first (1-200, default 25)")
+
+    p = sub.add_parser("discover", help="Find the databases this project uses (environment, .env, dbt profiles, files) "
+                                        "and write a gulliver.toml for them")
+    p.add_argument("--write", action="store_true", help="Write ./gulliver.toml (never overwrites one)")
+    p.add_argument("--test", action="store_true", help="Also connect to each one, read-only, and count its tables")
+
+    p = sub.add_parser("setup", help="Add the Gulliver MCP server to your agents: Claude, Codex, Cursor, Gemini, "
+                                     "Copilot, VS Code, ...")
+    p.add_argument("agents", nargs="*", metavar="AGENT", help="Which agents; leave out to see the list")
+    p.add_argument("--all", action="store_true", help="Every agent found on this machine")
+    p.add_argument("--dry-run", action="store_true", help="Print what would be written")
+    p.add_argument("--force", action="store_true", help="Replace a gulliver server that is already there")
 
     # flags on commands that already exist
     p = sub.choices["inspect"]
@@ -113,6 +131,17 @@ def dispatch(args: argparse.Namespace, settings: Settings, conn: str | None, rea
                                             total_column=args.total, expect_total=args.expect, against=args.against,
                                             tolerance=args.tolerance, max_checks=args.max_checks)
         return text_or_json(result, answer_check.render_text)
+    if args.command == "setup":
+        from . import setup_agents
+
+        return text_or_json(setup_agents.setup(settings, agents=args.agents, every=args.all, dry_run=args.dry_run,
+                                               force=args.force, dsn=args.dsn or os.environ.get("GULLIVER_DSN"),
+                                               config=args.config), setup_agents.render_text)
+    if args.command == "health":
+        from . import health
+
+        return text_or_json(health.health(settings, connection=conn, checks=csv(args.checks), limit=args.limit),
+                            health.render_text)
     if args.command == "query":
         from . import queries
 

@@ -83,7 +83,8 @@ for _code, _names in {
         pg_ls_archive_statusdir pg_ls_logicalsnapdir pg_ls_logicalmapdir pg_ls_replslotdir pg_file_write
         pg_file_sync pg_file_rename pg_file_unlink pg_logdir_ls lo_import lo_export read_text read_blob getenv
         duckdb_secrets which_secret http_get http_post http_put http_patch http_delete http_head http
-        postgres_scan postgres_scan_pushdown postgres_attach mysql_scan sqlite_attach""",
+        postgres_scan postgres_scan_pushdown postgres_attach mysql_scan sqlite_attach load_extension readfile writefile
+        fts3_tokenizer fsdir""",
 }.items():
     for _name in _names.split():
         _FUNCTIONS[_name] = _code

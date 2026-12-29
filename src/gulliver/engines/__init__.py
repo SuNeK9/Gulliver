@@ -5,9 +5,9 @@ from __future__ import annotations
 from ..config import Connection
 from .base import Engine, EngineError, Estimate, ExecResult, MissingDriver, TableInfo
 
-ENGINES = ("duckdb", "postgres", "bigquery", "snowflake", "clickhouse")
+ENGINES = ("duckdb", "postgres", "bigquery", "snowflake", "clickhouse", "sqlite")
 DIALECTS = {"duckdb": "duckdb", "postgres": "postgres", "bigquery": "bigquery", "snowflake": "snowflake",
-            "clickhouse": "clickhouse"}
+            "clickhouse": "clickhouse", "sqlite": "sqlite"}
 
 
 def get_engine(connection: Connection, read_only: bool = True) -> Engine:
@@ -32,6 +32,10 @@ def get_engine(connection: Connection, read_only: bool = True) -> Engine:
         from .clickhouse import ClickHouseEngine
 
         return ClickHouseEngine(connection, read_only=read_only)
+    if name == "sqlite":
+        from .sqlite_engine import SQLiteEngine
+
+        return SQLiteEngine(connection, read_only=read_only)
     raise EngineError(f"Unknown engine '{connection.engine}'. Supported: {', '.join(ENGINES)}")
 
 

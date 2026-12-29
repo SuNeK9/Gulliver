@@ -263,6 +263,9 @@ class ClickHouseEngine(Engine):
         """For a table without row positions (a view, Distributed, Memory): every row on its own, not repeatable."""
         return f"WHERE rand({int(seed)}) % {BUCKETS} < {round(fraction * BUCKETS)}"
 
+    def samples_rows(self, ref: str, method: str) -> bool:
+        return method == "bernoulli" or not self._is_merge_tree(ref)
+
     def sample_clause_for(self, ref: str, fraction: float, seed: int, method: str) -> str:
         if not self._is_merge_tree(ref):
             return self.sample_clause(fraction, seed, method)

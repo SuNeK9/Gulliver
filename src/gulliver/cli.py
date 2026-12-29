@@ -114,6 +114,14 @@ def _print_human(result: dict[str, Any]) -> None:
             tag = c.get("sensitive")
             print(f"  {c['name']:30} {c['type']}" + (f"  [{tag['kind']}: {tag['category']}, {tag['action']}]"
                                                      if tag else ""))
+        if t.get("primary_key"):
+            print(f"primary key: {', '.join(t['primary_key'])}")
+        for fk in t.get("foreign_keys") or []:
+            print(f"foreign key: {', '.join(fk['columns'])} -> {fk['references']}")
+        for ref in t.get("referenced_by") or []:
+            print(f"referenced by: {ref}")
+        for j in t.get("likely_joins") or []:
+            print(f"likely join: {j['column']} -> {j['to']} (by name, not declared)")
         print(f"\nnext: {result.get('next_step', '')}")
         return
     if "fixed_sql" in result:
@@ -274,7 +282,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("sql", nargs="*", help="SQL text, '-' to read stdin, or .sql files and folders (CI mode)")
     p.add_argument("-f", "--file", help="Read one SQL statement from a file")
     p.add_argument("--dialect", default=None, choices=sorted(DIALECTS),
-                   help="duckdb, postgres, bigquery, snowflake or clickhouse")
+                   help="duckdb, postgres, bigquery, snowflake, clickhouse or sqlite")
     p.add_argument("--format", choices=["text", "json", "sarif", "github", "gitlab", "junit", "markdown"], default=None,
                    help="Files mode output (default text; --json = json)")
     p.add_argument("--fail-on", choices=["error", "warn", "info", "never"], default=None,
@@ -305,7 +313,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--check", action="store_true", help="Files: exit 2 when a same-rows rewrite exists (CI)")
     p.add_argument("--write", action="store_true", help="Files: apply same-rows rewrites in place")
     p.add_argument("--dialect", default=None, choices=sorted(DIALECTS),
-                   help="duckdb, postgres, bigquery, snowflake or clickhouse (default: connection's)")
+                   help="duckdb, postgres, bigquery, snowflake, clickhouse or sqlite (default: connection's)")
     p.add_argument("--mode", choices=["safe", "all"], default="safe",
                    help="safe: same rows only (default). all: also LIMIT, approx count, UNION ALL, NOT EXISTS")
     p.add_argument("--limit", type=int, default=None, help="Row limit to add in --mode all")
@@ -363,7 +371,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--models", help="Folder with SQL models (*.sql, dbt-style refs allowed)")
         p.add_argument("--manifest", help="dbt target/manifest.json")
         p.add_argument("--dialect", default=None, choices=dialect_choices,
-                       help="duckdb, postgres, bigquery, snowflake or clickhouse")
+                       help="duckdb, postgres, bigquery, snowflake, clickhouse or sqlite")
 
     p = sub.add_parser("lineage", help="Model graph and column lineage of a folder of SQL models")
     models_args(p, sorted(DIALECTS))
@@ -483,11 +491,12 @@ def build_parser() -> argparse.ArgumentParser:
                                                      "expected.csv with today's result, into DIR")
     p.add_argument("--seed", type=int, default=0, help="Seed for --generate; the same seed gives the same fixtures")
     p.add_argument("--dialect", default=None, choices=sorted(DIALECTS),
-                   help="duckdb, postgres, bigquery, snowflake or clickhouse (default duckdb)")
+                   help="duckdb, postgres, bigquery, snowflake, clickhouse or sqlite (default duckdb)")
 
     p = sub.add_parser("tools", help="Print tool definitions for MCP, OpenAI or Gemini function calling")
     p.add_argument("--format", choices=["mcp", "openai", "gemini"], default="mcp")
-    p.add_argument("--toolset", default="all", help="all, core, pipeline, or a comma list of those and tool names")
+    p.add_argument("--toolset", default="all",
+                   help="all (default), lean, core, pipeline, or a comma list of core, pipeline and tool names")
 
     from .cli_extra import add_arguments as extra_arguments
 
@@ -497,7 +506,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--http", action="store_true", help="Serve over HTTP instead of stdio")
     p.add_argument("--host", default="127.0.0.1", help="HTTP host to bind when using --http (default: 127.0.0.1)")
     p.add_argument("--port", type=int, default=8765, help="HTTP port to bind when using --http (default: 8765)")
-    p.add_argument("--toolset", default="all", help="all, core, pipeline, or a comma list of those and tool names")
+    p.add_argument("--toolset", default="lean",
+                   help="lean (default), all, core, pipeline, or a comma list of core, pipeline and tool names")
     p.add_argument("--allowed-host", action="append", default=[], metavar="NAME[:PORT]",
                    help="With --http: only serve requests whose Host header is this name (repeatable). A --host "
                         "other than loopback needs this or the GULLIVER_MCP_TOKEN environment variable")
@@ -519,6 +529,14 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             from .demo import build_demo
 
             return _emit(build_demo(args.path, events=args.events, overwrite=args.overwrite), args.json)
+        if args.command == "discover":
+            from . import discover
+
+            result = discover.discover(write=args.write, test=args.test)
+            if args.json:
+                return _emit(result, True)
+            print(discover.render_text(result))
+            return EXIT.get(str(result.get("status")), 1)
         if args.command == "tools":
             from .mcp_server import export_tools
 

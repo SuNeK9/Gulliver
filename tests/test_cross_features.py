@@ -15,7 +15,20 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from gulliver import dbt_render, dbt_rules, features, guard, mcp_native, migrations, modeltest, plan, profile, queries, search
+from gulliver import (
+    dbt_render,
+    dbt_rules,
+    features,
+    guard,
+    health,
+    mcp_native,
+    migrations,
+    modeltest,
+    plan,
+    profile,
+    queries,
+    search,
+)
 from gulliver.answer_check import RULES as ANSWER_RULES
 from gulliver.cli import main
 from gulliver.config import load_settings
@@ -93,7 +106,7 @@ NEW_TOOLS = {"gulliver_migration_lint", "gulliver_test", "gulliver_explain", "gu
 # -- strict MCP arguments know every tool and argument ---------------------------------------------------------
 def test_tool_counts_and_toolsets():
     tools = {t.name for t in asyncio.run(build_server().list_tools())}
-    assert len(tools) == 22
+    assert len(tools) == 23
     assert tools >= NEW_TOOLS
     assert set(CORE_TOOLS) <= tools and set(PIPELINE_TOOLS) <= tools
     assert len(asyncio.run(build_server("core").list_tools())) == len(CORE_TOOLS) == 8
@@ -171,7 +184,7 @@ def test_status_error_of_a_new_tool_is_an_mcp_error(server):
 # -- rule ids: every family has its own prefix -----------------------------------------------------------------
 def test_rule_families_do_not_share_ids():
     families = {"GV": set(SCALE_RULES), "GM": set(migrations.RULES), "GP": set(dbt_rules.RULES),
-                "GX": set(plan.PLAN_RULES), "GA": set(ANSWER_RULES)}
+                "GX": set(plan.PLAN_RULES), "GA": set(ANSWER_RULES), "GH": set(health.RULES)}
     for prefix, ids in families.items():
         assert ids and all(i.startswith(prefix) for i in ids), prefix
     assert sorted(plan.PLAN_RULES) == ["GX001", "GX002", "GX003", "GX004", "GX005"]
@@ -188,11 +201,14 @@ def test_docs_tool_count_matches_the_server():
     count = len(asyncio.run(build_server().list_tools()))
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert re.findall(r"All (\d+) tool schemas", readme) == [str(count)]
-    assert re.findall(r"\| (\d+) tools, [\d.]+ KB; `--toolset core`", readme) == [str(count)]
+    lean = len(asyncio.run(build_server("lean").list_tools()))
+    assert re.findall(r"\| (\d+) tools, [\d.]+ KB by default, the rest through `gulliver_more`", readme) == [str(lean)]
     native = (ROOT / "docs" / "features" / "mcp-native.md").read_text(encoding="utf-8")
     assert re.findall(r"All (\d+) tool schemas", native) == [str(count)]
     assert re.findall(r"all (\d+) tools [\d.]+ KB, `core`\s+\((\d+) tools\) [\d.]+ KB,\s+`pipeline` \((\d+) tools\)",
                       native) == [(str(count), str(len(CORE_TOOLS)), str(len(PIPELINE_TOOLS)))]
+    doc = (ROOT / "docs" / "features" / "health.md").read_text(encoding="utf-8")
+    assert re.findall(r"\| (GH\d{3}) \| `(\w+)`", doc) == list(zip(health.RULES, health.CHECKS, strict=True))
 
 
 # -- table names that need quoting ---------------------------------------------------------------------------------

@@ -71,6 +71,7 @@ Block with reason 'loop' means the same query already ran several times on uncha
 Block with reason session_budget or agent_budget: stop and tell the human.
 The resource gulliver://rules has the loop, status values and this server's budget."""
 
+DEFAULT_TOOLSET = "lean"     # what gulliver-mcp lists when --toolset is not given
 _ARGS: dict[str, Any] = {"config": None, "dsn": None}
 
 
@@ -111,7 +112,8 @@ ToolResult = native.ToolResult  # outputSchema: typed status + next_step, other 
 
 
 def build_server(toolset: str | None = None) -> Any:
-    """toolset: all (default), core, pipeline, or a comma list of those and tool names (see mcp_native)."""
+    """toolset: all (default here; gulliver-mcp starts with lean), lean, core, pipeline, or a comma list of core,
+    pipeline and tool names (see mcp_native and mcp_lean)."""
     import inspect
 
     extra = {"version": __version__} if "version" in inspect.signature(_Server.__init__).parameters else {}
@@ -177,7 +179,7 @@ def build_server(toolset: str | None = None) -> Any:
                              "cost on a real connection.")
     def gulliver_lint(
         sql: SQL,
-        dialect: Annotated[Literal["duckdb", "postgres", "bigquery", "snowflake", "clickhouse"],
+        dialect: Annotated[Literal["duckdb", "postgres", "bigquery", "snowflake", "clickhouse", "sqlite"],
                            Field(description="Dialect used to parse the SQL. Some rules only apply to some "
                                              "engines (e.g. partition filters on BigQuery).")] = "duckdb",
     ) -> ToolResult:
@@ -302,10 +304,14 @@ def build_server(toolset: str | None = None) -> Any:
     _register_review_tool(server)
     _register_ddl_and_test_tools(server)
     _register_plan_profile_query_tools(server)
-    native.install(server, _guard, _settings, toolset)  # resources, prompts, --toolset
+    lean = (toolset or "").strip() == "lean"
+    native.install(server, _guard, _settings, None if lean else toolset)  # resources, prompts, --toolset
     _stamp_identity(server)
-    from . import mcp_strict
+    from . import mcp_lean, mcp_strict
 
+    mcp_lean.compact_all(server)
+    if lean:
+        mcp_lean.install(server, SAVES_HISTORY)
     mcp_strict.install(server)  # unknown arguments are refused; status error is isError
     return server
 
@@ -712,6 +718,23 @@ def _register_plan_profile_query_tools(server: Any) -> None:
         return await native.cancellable(_guard, queries.run_query, name, params=params, connection=connection,
                                         max_rows=max_rows)
 
+    @server.tool(name="gulliver_health", annotations=READ_ONLY,
+                 description="Health of a Postgres database, from its catalogs and statistics (no table is read): "
+                             "invalid, duplicate and unused indexes, foreign keys without an index, connections, "
+                             "long transactions, wraparound, dead rows, missing statistics, sequences near their "
+                             "limit, cache, replication, constraints never validated, tables without a key "
+                             "(GH001-GH014). Each finding has a fix as SQL for a human; nothing is changed. status "
+                             "fail: something urgent. For one slow query use gulliver_explain.")
+    def gulliver_health(
+        connection: CONNECTION = None,
+        checks: Annotated[list[str] | None, Field(description="Only these checks, e.g. ['unused_indexes', "
+                                                              "'dead_rows']. A wrong name returns the list.")] = None,
+        limit: Annotated[int, Field(description="Findings to return, worst first.", ge=1, le=200)] = 25,
+    ) -> ToolResult:
+        from . import health
+
+        return _guard(health.health, connection=connection, checks=checks, limit=limit)
+
     @server.tool(name="gulliver_verify_answer", annotations=RUNS_QUERIES,
                  description="Before you present a number from SQL you wrote: check the query for the silent traps "
                              "that make an answer wrong while it still runs, measured on the real data. GA001 a "
@@ -806,9 +829,10 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--http", action="store_true", help="Serve Streamable HTTP instead of stdio")
     parser.add_argument("--host", default="127.0.0.1", help="HTTP host to bind when using --http (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="HTTP port to bind when using --http (default: 8765)")
-    parser.add_argument("--toolset", default="all",
-                        help="Tools to expose: all (default), core (the 8 query tools), pipeline, or a comma list "
-                             "of those and tool names. Fewer tools = a smaller schema in the agent's context.")
+    parser.add_argument("--toolset", default=DEFAULT_TOOLSET,
+                        help="Tools to list: lean (default: the query loop, and gulliver_more for every other tool), "
+                             "all, core (the 8 query tools), pipeline, or a comma list of core, pipeline and tool "
+                             "names. A shorter list leaves more of the agent's context free.")
     parser.add_argument("--version", action="version", version=f"gulliver-mcp {__version__}")
     parser.add_argument("--allowed-host", action="append", default=[], metavar="NAME[:PORT]",
                         help="With --http: only serve requests whose Host header is this name (repeatable). "

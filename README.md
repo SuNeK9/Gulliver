@@ -32,40 +32,18 @@ An open-source MCP server and CLI that gives AI agents a dress rehearsal for SQL
   <a href="#roadmap">Roadmap</a>
 </p>
 
-<p align="center">Works with <b>Claude Code</b>, <b>Codex</b>, <b>Cursor</b>, <b>Gemini CLI</b>, Claude Desktop, VS Code, Windsurf and any MCP client, on <b>DuckDB</b>, <b>Postgres</b>, <b>BigQuery</b> and <b>Snowflake</b>.</p>
+<p align="center">Works with <b>Claude Code</b>, <b>Codex</b>, <b>Cursor</b>, <b>Gemini CLI</b>, Claude Desktop, VS Code, Windsurf and any MCP client, on <b>DuckDB</b>, <b>Postgres</b>, <b>SQLite</b>, <b>ClickHouse</b>, <b>BigQuery</b> and <b>Snowflake</b>.</p>
 
-> **New in 0.6.0:** answer verification, one new MCP tool (22 in total) and one new prompt.
-> `gulliver verify-answer` (MCP `gulliver_verify_answer`, prompt `verified-answer`) takes the SQL behind a number
-> and measures on the real data the traps that make the number wrong while the query still runs: joins that repeat
-> rows (fan-out, chasm traps) or leave rows out, a `WHERE` that turns a `LEFT JOIN` into an inner join, `NOT IN`
-> over a NULL, more than one row per grain, and a total that differs from a known number or a second query
-> (GA001-GA008). Each check is a budget-gated query that returns counts only, and the result has a receipt.
-> `fail` means do not present the number. See [Verify the answer](#verify-the-answer).
->
-> **In 0.5.0:** five new MCP tools, 21 in total. `gulliver_explain` reads the query plan as findings
-> (GX001-GX005) and proposes indexes, `gulliver_profile` shows what a column holds, `gulliver_query` runs the named
-> queries a human saved in `gulliver.toml`, `gulliver_test` unit-tests a model on CSV fixtures, and
-> `gulliver_migration_lint` checks DDL before it runs (GM001-GM012). Also: `diff --values` and `--profile`,
-> `inspect --search`, dbt Jinja rendered without dbt (or `--compiled`), lineage through `USING` and `NATURAL JOIN`,
-> `lineage --format openlineage|mermaid`, anomaly checks over a check's own history, dbt project rules
-> GP001-GP004 and exposures in `impact` and `review`, and custom patterns and `deny_columns` for the result guard.
-> Fixed: the result guard and lint are fast on long cells and wide SELECTs, SQL can no longer read
-> `gulliver.toml` or secret files through DuckDB, table names that need quotes work, HTTP on a non-loopback host
-> needs a token, MCP tools refuse unknown arguments, and cancelling a call stops the query in the database. See the
-> [changelog](https://github.com/laaielichter/Gulliver/blob/main/CHANGELOG.md).
->
-> **In 0.4.0:** data quality checks you define once in `gulliver.toml` and run in CI with
-> `gulliver check --all`, `gulliver lint --baseline` so an existing repo only sees new findings, `gulliver prune`,
-> `gulliver calibration`, `gulliver receipt --list`, column-level `gulliver diff`, lint rules GV016-GV018, and
-> refusal of bad budgets, unknown config keys and out-of-range flags instead of silently misreading them. See the
-> [changelog](https://github.com/laaielichter/Gulliver/blob/main/CHANGELOG.md).
->
-> **In 0.3.0:** a read-only gate that also blocks side-effect functions, SQL hidden in strings and file
-> access, with DuckDB sandboxed in the engine. A result guard for personal data and prompt injection in rows. A
-> runaway guard for loops and per-agent budgets. Lint for CI (SARIF, pre-commit), `gulliver fix --verify`,
-> `gulliver top`, and `gulliver review` with a GitHub Action. **One breaking change in 0.3.0:** DuckDB can no
-> longer read files outside the database folder and the current folder unless you allow them
-> ([details](#safety-model)).
+### New in 0.8.0
+
+| For your agent | For you |
+|---|---|
+| **A light tool list.** 4.5 KB to read instead of 51.3 KB, with every tool still one call away. | **`gulliver setup --all`** adds Gulliver to nine agents: Claude Code, Claude Desktop, Codex, Copilot CLI, Cursor, Gemini CLI, Kiro, VS Code and Windsurf. |
+| **"Did you mean".** A wrong table or column name comes back with the right one. | **`gulliver discover`** finds the databases of your project and writes the config. |
+| **Keys and likely joins** in `inspect`, so it joins on the right column. | **`gulliver health`** checks a Postgres database on 14 points, with a fix for each. |
+| **SQLite**, read-only in the engine itself, without a driver to install. | Listed in the official MCP Registry, together with PyPI and npm. |
+
+Everything that changed, also in earlier versions: [changelog](https://github.com/laaielichter/Gulliver/blob/main/CHANGELOG.md).
 
 ![Gulliver rehearses a self-join on 1%, 3% and 10% of a 5-million-row table, predicts the size of the full result, then rewrites a date filter with the same rows](https://raw.githubusercontent.com/laaielichter/Gulliver/main/docs/demo.svg)
 
@@ -88,7 +66,7 @@ Gulliver sits between the agent and the warehouse:
 
 | Step | Tool | What happens |
 |---|---|---|
-| 1 | `gulliver_inspect` | Which tables are big? Rows, bytes, partitions, columns. Metadata only, free. |
+| 1 | `gulliver_inspect` | Which tables are big? Rows, bytes, partitions, columns, keys and likely joins. Metadata only, free. |
 | 2 | `gulliver_preflight` | Bytes, rows and money **before** running, plus **scale lint** (20 rules), the read-only gate and the budget gate. When a safe rewrite exists, the answer already contains the fixed SQL (`autofix`). |
 | 3 | `gulliver_rehearse` | Runs the query on 1%, 3% and 10% samples, fits a growth curve and **predicts the full run** with a confidence range. Catches joins that multiply rows. |
 | 4 | `gulliver_run` | Runs the full query only inside the budget. Otherwise answers `needs_rehearsal` or `needs_approval`. The rows come back marked as untrusted data, with secrets masked and personal data flagged. |
@@ -134,6 +112,7 @@ And for the pipeline around the query (details in [Pipeline tools](#pipeline-too
 | `gulliver_top` | "Which repeated queries cost the most, and how do I fix them?" Query history grouped by shape, with same-rows fixes priced per month. |
 | `gulliver_review` | "Is this pull request safe to merge?" New lint, breaking changes, downstream impact and cost per month of the changed models. |
 | `gulliver_explain` | "Why is this query slow?" The query plan as findings (GX001-GX005) with a next step, plus index candidates labeled heuristic or confirmed. `EXPLAIN ANALYZE` only inside the budget gate. [Details](docs/features/explain.md) |
+| `gulliver_health` | "Is something wrong in this Postgres database?" 14 checks (GH001-GH014): invalid, duplicate and unused indexes, foreign keys without an index, dead rows, sequences near their limit, long transactions, wraparound, replication. Reads catalogs only; each finding has a fix for the human. [Details](docs/features/health.md) |
 | `gulliver_profile` | "What is in this column?" Null share, distinct count, min, max, top values and a histogram in one budget-checked scan, through the result guard. [Details](docs/features/profile.md) |
 | `gulliver_test` | "Does this model still return the right rows?" A unit test on CSV fixture rows in a private in-memory DuckDB: no connection, no cost. [Details](docs/features/model-tests.md) |
 | `gulliver_migration_lint` | "Is this migration safe to run?" DDL checked for locks, table rewrites and dropped or renamed columns (GM001-GM012), ranked by table size with a connection. [Details](docs/features/migrations.md) |
@@ -189,6 +168,18 @@ npx -y gulliver-mcp --dsn path/to/warehouse.duckdb
 
 Point it at a database with `--dsn`, or at a [`gulliver.toml`](#configuration) with connections and budgets
 (`--config`). No warehouse yet? Run `gulliver demo` and use `gulliver_demo.duckdb`.
+
+### Every agent at once
+
+```bash
+pip install gulliver-mcp
+gulliver discover --write    # finds your databases (environment, .env, dbt profiles, DuckDB and SQLite files), writes gulliver.toml
+gulliver setup --all         # adds the server to each agent on this machine
+```
+
+`gulliver setup` knows Claude Code, Claude Desktop, Codex, GitHub Copilot CLI, Cursor, Gemini CLI, Kiro, VS Code,
+Windsurf, opencode and Zed. It keeps what is in their files, makes a backup, and never writes a password;
+`--dry-run` shows what it would do. Details: [docs/features/setup.md](docs/features/setup.md). Or do it by hand:
 
 ### Claude Code
 
@@ -266,9 +257,11 @@ ready-made function-calling definitions for the OpenAI or Gemini APIs.
 
 ### More of MCP than tools
 
-All 22 tool schemas take about 51.3 KB of the agent's context. `gulliver-mcp --toolset core` loads only the
-8 query tools (about 15.3 KB); `--toolset pipeline` loads the pipeline tools; a comma list mixes sets and tool
-names. The server also offers resources (`gulliver://rules`, `gulliver://status`, table metadata, receipts),
+All 23 tool schemas take about 44.1 KB of the agent's context. So the server lists six by default, in 4.5 KB:
+`gulliver_inspect`, `gulliver_preflight`, `gulliver_rehearse`, `gulliver_run`, `gulliver_verify_answer`, and
+`gulliver_more`, which lists the other tools, explains one, and calls it. Nothing is lost, and a call to a hidden tool
+by its own name works too. `--toolset all` lists everything, `--toolset core` the 8 query tools (13.4 KB),
+`--toolset pipeline` the pipeline tools; a comma list mixes sets and tool names. The server also offers resources (`gulliver://rules`, `gulliver://status`, table metadata, receipts),
 prompts (`safe-query-loop`, `refactor-and-prove`, `make-incremental`, `verified-answer`), progress during a rehearsal, and a typed
 `outputSchema` on every tool.
 
@@ -295,10 +288,10 @@ measured in this repository. Open an issue if something here is wrong or out of 
 | How read-only is enforced | parser + function and file denylist (GS001-GS004), engine sandbox on DuckDB, read-only session | one read-only statement | read-only transaction + parser | read-only tool / IAM | keyword allowlist | a real read-only database user (strongest) | read-only mode |
 | Personal data / prompt injection in results | ✓ mask or flag, `untrusted` envelope, injection scan (patterns) | – | – | – | – | results wrapped with a warning | PII detection before running |
 | Loop and runaway detection | ✓ | – | – | – | – | – | – |
-| Index tuning, health checks | index candidates from the plan and the query history, tested as hypothetical indexes with hypopg on Postgres; no health checks | – | ✓ | Postgres observability tools | opt-in health check | – | – |
+| Index tuning, health checks | index candidates from the plan and the query history, tested as hypothetical indexes with hypopg on Postgres; 14 Postgres health checks (GH001-GH014) | – | ✓ | Postgres observability tools | opt-in health check | – | – |
 | Lineage, data diff, drift, incremental, quality checks | ✓ | – | – | – | – | – | lineage and many more tools |
-| Engines | DuckDB, Postgres (tested in CI); BigQuery, Snowflake (beta, tested with fakes) | BigQuery, Snowflake, Databricks | Postgres | many | Postgres, MySQL, MariaDB, SQL Server, Oracle, SQLite | Supabase Postgres | about 10 warehouses |
-| Tool schema in the agent's context | 22 tools, 51.3 KB; `--toolset core` 15.3 KB | 4 tools | 9 tools | ≈19k tokens for 28 tools (measured by DBHub) | ≈1.4k tokens (its own claim) | ≈19k tokens (measured by DBHub) | 100+ tools |
+| Engines | DuckDB, Postgres, SQLite (tested in CI); ClickHouse (beta, tested in CI); BigQuery, Snowflake (beta, tested with fakes) | BigQuery, Snowflake, Databricks | Postgres | many | Postgres, MySQL, MariaDB, SQL Server, Oracle, SQLite | Supabase Postgres | about 10 warehouses |
+| Tool schema in the agent's context | 6 tools, 4.5 KB by default, the rest through `gulliver_more` (all: 44.1 KB) | 4 tools | 9 tools | ≈19k tokens for 28 tools (measured by DBHub) | ≈1.4k tokens (its own claim) | ≈19k tokens (measured by DBHub) | 100+ tools |
 | Open source | ✓ MIT | ✓ MIT | ✓ MIT | ✓ | ✓ | ✓ | ✓ MIT |
 
 **SQL in CI and on pull requests**
@@ -315,11 +308,10 @@ measured in this repository. Open an issue if something here is wrong or out of 
 | Data diff | ✓ CLI, also across engines | – | – | – | ✓ two builds | ✓ |
 | Price | free | free | free | free | open source + paid cloud | paid |
 
-Where others are ahead today: Postgres MCP Pro does health checks and more index tuning than Gulliver's index candidates; a real read-only database
+Where others are ahead today: Postgres MCP Pro does more index tuning than Gulliver's index candidates; a real read-only database
 user (as Supabase uses) is a stronger guarantee than any parser; SQLFluff checks style and many more dialects;
-Recce and Datafold diff two real builds and Datafold follows lineage into BI tools; DBHub's tool schema is much
-smaller. Gulliver has no Databricks or ClickHouse engine yet, and BigQuery and Snowflake have only been tested
-against fakes.
+Recce and Datafold diff two real builds and Datafold follows lineage into BI tools; DBHub speaks MySQL, SQL Server and
+Oracle. Gulliver has no Databricks engine yet, and BigQuery and Snowflake have only been tested against fakes.
 
 What Gulliver does **not** do: run your pipelines, replace dbt, or give you a hosted service.
 
@@ -349,9 +341,10 @@ What Gulliver does **not** do: run your pipelines, replace dbt, or give you a ho
 | BigQuery | dry run: bytes, labeled `exact` or, on clustered tables, `upper_bound` | `TABLESAMPLE SYSTEM` | on-demand $/TiB, plus a hard `maximum_bytes_billed` cap | beta, tested with fakes |
 | Snowflake | `EXPLAIN USING JSON`: bytes and partitions (upper bound) | `SAMPLE SYSTEM ... SEED` | warehouse credits x runtime | beta, tested with fakes |
 | ClickHouse | `EXPLAIN ESTIMATE` after partition and primary-key pruning x column sizes (heuristic) | hash of the row position, per row or per 8,192-row block, seeded | free, or `usd_per_hour` x runtime (Cloud) | beta, tested in CI against a live ClickHouse 25.8; no rewrites or `incremental` yet |
+| SQLite | `EXPLAIN QUERY PLAN` x row counts (heuristic) | hash of the row number, seeded | free (time is the budget) | tested in CI; no rewrites, `explain` or `incremental` |
 | PostgreSQL | `EXPLAIN (FORMAT JSON)` (heuristic), partition-aware sizes | `TABLESAMPLE ... REPEATABLE` | self-hosted (time and bytes are the budget) | tested in CI against a live Postgres 16 |
 
-Install the drivers you need: `pip install "gulliver-mcp[bigquery]"`, `[snowflake]`, `[postgres]`, `[clickhouse]` or `[all]`.
+DuckDB and SQLite need nothing extra. Install the drivers you need for the others: `pip install "gulliver-mcp[bigquery]"`, `[snowflake]`, `[postgres]`, `[clickhouse]` or `[all]`.
 Every estimate says how much to trust it: `exact`, `upper_bound`, `lower_bound`, `heuristic` or `unknown`. A
 heuristic is never called exact. For BigQuery the label is the one BigQuery puts in the dry run itself
 (`totalBytesProcessedAccuracy`); when it is missing, Gulliver says `exact` only after checking that every table is
@@ -420,9 +413,10 @@ Credentials never go in the config: Gulliver uses each engine's own environment 
   [GS001-GS004](#scale-lint-rules), anywhere in the statement.
 - **DuckDB is sandboxed in the engine.** Every DuckDB connection runs with `allowed_directories` set to the
   database folder and the current folder (or `allowed_paths`), external access off, extension auto-loading off
-  and the configuration locked, so the agent cannot `SET` it back. For Postgres, BigQuery and Snowflake the
+  and the configuration locked, so the agent cannot `SET` it back. SQLite files are opened read-only, and SQLite's own
+  authorizer refuses `ATTACH`, `PRAGMA` and writes. For Postgres, BigQuery and Snowflake the
   parser is Gulliver's only check, so also use a [read-only role](#a-read-only-postgres-role).
-  `gulliver selftest security` runs the bypass test set that ships with Gulliver (171 cases) and checks the
+  `gulliver selftest security` runs the bypass test set that ships with Gulliver (174 cases) and checks the
   sandbox live.
 - **Writes need two keys.** `CREATE TABLE ... AS SELECT` and `INSERT ... SELECT` run only when the call says
   `allow_write` **and** a human set `allow_write = true` on that connection. Rehearsals never write.
@@ -1048,9 +1042,12 @@ gulliver spend [--by agent|day|table|session|task|connection|kind] [--days 7] [-
 gulliver audit verify [--head HASH]   check the hash chain over ledger, receipts and approvals
 gulliver report [--days 30] [--format markdown|html] [-o FILE]   cost report: spend, forecast, accuracy, savings
 gulliver prune [--older-than 30d] [--keep-last N] [--dry-run]   clean up old receipts and expired approvals; keep-last must be at least 0
-gulliver tools --format mcp|openai|gemini [--toolset core|pipeline|all|NAMES]
-gulliver mcp [--http] [--host HOST] [--port N] [--allowed-host NAME] [--toolset core|pipeline|all|NAMES]   start the MCP server
+gulliver discover [--write] [--test]   find the databases this project uses; --write makes a gulliver.toml without passwords
+gulliver setup [AGENT...] [--all] [--dry-run] [--force]   add the MCP server to your agents
+gulliver tools --format mcp|openai|gemini [--toolset lean|core|pipeline|all|NAMES]
+gulliver mcp [--http] [--host HOST] [--port N] [--allowed-host NAME] [--toolset lean|core|pipeline|all|NAMES]   start the MCP server
 gulliver explain SQL [--analyze] [--no-indexes]   the plan as findings (GX001-GX005) and index candidates; --analyze only inside the gate
+gulliver health [--checks a,b] [--limit 25]   what is wrong in a Postgres database (GH001-GH014), with fixes for the human
 gulliver profile TARGET [--where W] [--columns a,b] [--top-k 5] [--bins 10] [--max-columns 30]   column profile in one gated scan
 gulliver query [NAME] [-p NAME=VALUE]... [--params-json JSON] [--max-rows N] [--limit 20] [--offset 0]   named queries from gulliver.toml
 gulliver verify-answer SQL [--grain a,b] [--total COL --expect N | --against SQL] [--tolerance 0] [--max-checks 8]   traps in an answer, measured (GA001-GA008)
@@ -1113,7 +1110,7 @@ and a human-set `allow_write = true` on the connection, and the agent cannot app
 **How is this different from `EXPLAIN` or a BigQuery dry run?**
 Gulliver uses those for the preflight. On top of that it rehearses on samples to show how runtime and output rows
 grow, rewrites slow SQL with a stated guarantee, enforces a budget, and writes a receipt, in one JSON format across
-five engines.
+six engines.
 
 **Is the read-only gate enough on its own?**
 On DuckDB the engine sandbox does not depend on function names, so a file outside the allowed folders is refused
@@ -1142,8 +1139,8 @@ Yes. `gulliver lint models/` and `gulliver review` (without `--dsn`) need no dat
 partition checks, same-rows fixes and cost per pull request.
 
 **Is it ready for production on BigQuery and Snowflake?**
-Not yet. Both are beta and have been tested against fakes, not live accounts. DuckDB and Postgres are tested in CI,
-Postgres against a live server. Reports from real warehouses are very welcome.
+Not yet. Both are beta and have been tested against fakes, not live accounts. DuckDB, SQLite, Postgres and ClickHouse are
+tested in CI, the last two against a live server. Reports from real warehouses are very welcome.
 
 ## Roadmap
 
@@ -1154,7 +1151,9 @@ Ideas for what comes next, not promises. Each one is open for help:
 - GS005: look up the user functions a Postgres query calls in `pg_proc`, and block those in untrusted languages or
   with `SECURITY DEFINER`. It needs a live-server test setup.
 - More same-rows rewrites in `gulliver_fix`, and more `--verify` coverage (window functions with ties are skipped today).
-- A Databricks engine. It needs somebody with a workspace to test against.
+- Engines for [MySQL](https://github.com/laaielichter/Gulliver/issues/321), [SQL Server](https://github.com/laaielichter/Gulliver/issues/322),
+  [Databricks](https://github.com/laaielichter/Gulliver/issues/323), [Redshift](https://github.com/laaielichter/Gulliver/issues/324) and
+  [Trino](https://github.com/laaielichter/Gulliver/issues/325). Databricks needs somebody with a workspace to test against.
 
 Have a case where an agent's SQL went wrong at scale? [Open an issue](https://github.com/laaielichter/Gulliver/issues/new/choose).
 Real examples shape the next lint rules.
@@ -1167,8 +1166,14 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Contributions are welcome. Start with a [good first issue](https://github.com/laaielichter/Gulliver/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22),
-and read [CONTRIBUTING.md](https://github.com/laaielichter/Gulliver/blob/main/CONTRIBUTING.md) and the
+You are very welcome here, also when this is your first pull request ever. There are about a hundred open issues, and
+each one says where to start and when it is done:
+
+| [Start easy](https://github.com/laaielichter/Gulliver/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) | [A step up](https://github.com/laaielichter/Gulliver/issues?q=is%3Aissue+is%3Aopen+label%3Aintermediate) | [Go big](https://github.com/laaielichter/Gulliver/issues?q=is%3Aissue+is%3Aopen+label%3Aadvanced) |
+|---|---|---|
+| A token shape, a column name in your language, a docs page | A lint rule, a health check, an example for your framework | A new engine, a language server, live tests |
+
+Comment on an issue to claim it, and read [CONTRIBUTING.md](https://github.com/laaielichter/Gulliver/blob/main/CONTRIBUTING.md) and the
 [Code of Conduct](https://github.com/laaielichter/Gulliver/blob/main/CODE_OF_CONDUCT.md).
 See [AGENTS.md](https://github.com/laaielichter/Gulliver/blob/main/AGENTS.md) for the agent-facing guide and
 [SECURITY.md](https://github.com/laaielichter/Gulliver/blob/main/SECURITY.md) to report a vulnerability.

@@ -39,11 +39,15 @@ class TableInfo:
     clustered_by: str | None = None
     kind: str = "table"
     notes: list[str] = field(default_factory=list)
+    primary_key: list[str] = field(default_factory=list)
+    foreign_keys: list[dict[str, Any]] = field(default_factory=list)    # [{"columns": [...], "references": "t(a, b)"}]
+    referenced_by: list[str] = field(default_factory=list)              # ["orders(customer_id)", ...]
 
     def as_dict(self, with_columns: bool = False) -> dict[str, Any]:
         out = {k: v for k, v in asdict(self).items() if v not in (None, [], "")}
         if not with_columns:
-            out.pop("columns", None)
+            for key in ("columns", "primary_key", "foreign_keys", "referenced_by"):
+                out.pop(key, None)
         return out
 
 
@@ -118,6 +122,10 @@ class Engine(ABC):
     def table_info(self, ref: str) -> TableInfo | None:
         """Metadata for one table reference (as written in SQL). None if unknown."""
 
+    def column_catalog(self, limit: int = 500) -> dict[str, list[str]] | None:
+        """Table name -> column names for up to `limit` tables, or None when this engine has no cheap way to say."""
+        return None
+
     # -- estimation and execution ---------------------------------------------------
     @abstractmethod
     def estimate(self, sql: str) -> Estimate:
@@ -144,6 +152,10 @@ class Engine(ABC):
     def sample_clause_for(self, ref: str, fraction: float, seed: int, method: str) -> str:
         """`sample_clause` for one table, for engines where it depends on the kind of table."""
         return self.sample_clause(fraction, seed, method)
+
+    def samples_rows(self, ref: str, method: str) -> bool:
+        """True when `sample_clause_for` decides row by row for this table, False when it takes whole blocks."""
+        return method == "bernoulli"
 
     def supported_methods(self) -> tuple[str, ...]:
         return ("system", "bernoulli")

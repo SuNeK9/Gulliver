@@ -109,7 +109,6 @@ def test_preflight_wants_the_partition_filter(ch):
     f"select e.event_id, u.country from gv_events e join gv_users u on e.user_id = u.user_id where e.{ALL}",
     f"select user_id, sum(amount) from gv_events where {ALL} group by user_id",
     f"select distinct toDate(ts) as day, amount from gv_events where {ALL}",
-    "select event_id from gv_recent where amount = 3",
 ])
 @pytest.mark.parametrize("method", ["system", "bernoulli"])
 def test_the_predicted_rows_hold_the_truth(ch, engine, sql, method):
@@ -117,6 +116,18 @@ def test_the_predicted_rows_hold_the_truth(ch, engine, sql, method):
     pred = reh["prediction"]["output_rows"]
     assert len(reh["rungs"]) == 3 and reh["method"] == method
     assert pred["low"] <= _truth(engine, sql) <= pred["high"], pred
+
+
+@pytest.mark.parametrize("method", ["system", "bernoulli"])
+def test_the_range_for_a_view_holds_the_truth(ch, engine, method):
+    """A view has no row positions, so each rehearsal draws new rows, and the range promises 95%, not always:
+    one miss is allowed for, a wrong model (4 or more misses in 6) is not. Every row is drawn on its own, whatever the
+    method, so the range is a narrow one."""
+    sql = "select event_id from gv_recent where amount = 3"
+    truth = _truth(engine, sql)
+    ranges = [core.rehearse(ch, sql, method=method)["prediction"]["output_rows"] for _ in range(6)]
+    assert sum(r["low"] <= truth <= r["high"] for r in ranges) >= 3, ranges
+    assert all(r["high"] < 1.5 * r["low"] for r in ranges), ranges
 
 
 def test_a_row_sample_repeats_for_a_seed_and_has_the_right_size(engine):

@@ -119,7 +119,45 @@ class PostgresEngine(Engine):
         )
         info.columns = [{"name": c, "type": t} for c, t in cols]
         info.name = ref
+        self._add_keys(info, schema, name)
         return info
+
+    _KEYS_SQL = """
+        SELECT c.contype::text, c.conrelid = t.oid,
+               CASE WHEN own.nspname = 'public' THEN src.relname ELSE own.nspname || '.' || src.relname END,
+               ARRAY(SELECT a.attname::text FROM unnest(c.conkey) WITH ORDINALITY k(n, i)
+                     JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.n ORDER BY k.i),
+               CASE WHEN far.nspname = 'public' THEN dst.relname ELSE far.nspname || '.' || dst.relname END,
+               ARRAY(SELECT a.attname::text FROM unnest(c.confkey) WITH ORDINALITY k(n, i)
+                     JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.n ORDER BY k.i)
+        FROM pg_class t JOIN pg_namespace n ON n.oid = t.relnamespace
+        JOIN pg_constraint c ON c.contype IN ('p', 'f') AND (c.conrelid = t.oid OR c.confrelid = t.oid)
+        JOIN pg_class src ON src.oid = c.conrelid JOIN pg_namespace own ON own.oid = src.relnamespace
+        LEFT JOIN pg_class dst ON dst.oid = c.confrelid LEFT JOIN pg_namespace far ON far.oid = dst.relnamespace
+        WHERE t.relname = %s AND n.nspname = %s AND c.conparentid = 0
+        ORDER BY c.contype DESC, c.conname LIMIT 100
+    """
+
+    def _add_keys(self, info: TableInfo, schema: str, name: str) -> None:
+        for kind, own, owner, columns, target, target_columns in self._run(self._KEYS_SQL, [name, schema]):
+            if kind == "p":
+                info.primary_key = list(columns)
+                continue
+            if own:
+                info.foreign_keys.append({"columns": list(columns),
+                                          "references": f"{target}({', '.join(target_columns)})"})
+            else:
+                info.referenced_by.append(f"{owner}({', '.join(columns)})")
+
+    def column_catalog(self, limit: int = 500) -> dict[str, list[str]] | None:
+        rows = self._run(
+            "SELECT CASE WHEN n.nspname = 'public' THEN c.relname ELSE n.nspname || '.' || c.relname END, "
+            "array_agg(a.attname::text ORDER BY a.attnum) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+            "JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped "
+            "WHERE c.relkind IN ('r', 'p', 'm', 'v') AND NOT c.relispartition "
+            "AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%%' "
+            "GROUP BY 1 ORDER BY 1 LIMIT %s", [int(limit)])
+        return {str(t): list(cols) for t, cols in rows}
 
     # -- estimation ----------------------------------------------------------------
     def plan(self, sql: str, analyze: bool = False, timeout_s: float | None = None) -> Any:
