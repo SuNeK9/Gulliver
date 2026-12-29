@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gulliver: test agent SQL on tiny data before it runs on giant data</title>
-<meta name="description" content="Gulliver is an open-source MCP server and CLI that lets AI agents estimate the cost of SQL, rehearse it on 1%, 3% and 10% samples, predict the full run and only run it inside a budget, with a read-only gate, guards for personal data and loops, and answer checks for joins that repeat or drop rows. DuckDB, Postgres, BigQuery, Snowflake.">
+<meta name="description" content="Gulliver is an open-source MCP server and CLI that lets AI agents estimate the cost of SQL, rehearse it on 1%, 3% and 10% samples, predict the full run and only run it inside a budget, with a read-only gate, guards for personal data and loops, and answer checks for joins that repeat or drop rows. DuckDB, Postgres, SQLite, ClickHouse, BigQuery, Snowflake.">
 <meta property="og:title" content="Gulliver: a dress rehearsal for agent SQL">
 <meta property="og:description" content="Estimate the cost, rehearse on 1% of the data, predict 100%, and only run inside a budget. MCP server + CLI for Claude Code, Codex, Cursor, Gemini CLI and any agent.">
 <meta property="og:image" content="https://laaielichter.github.io/Gulliver/assets/social.jpg">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Gulliver">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="keywords" content="MCP server, AI agents, SQL, cost estimate, dry run, sampling, scale lint, query optimization, query plan, index advisor, migration lint, text-to-SQL, answer verification, fan-out, data engineering, data quality, data lineage, DuckDB, Postgres, BigQuery, Snowflake, dbt, SARIF, pre-commit, GitHub Action, PII, prompt injection, Claude Code, Codex, Cursor, Gemini CLI">
+<meta name="keywords" content="MCP server, AI agents, SQL, cost estimate, dry run, sampling, scale lint, query optimization, query plan, index advisor, migration lint, text-to-SQL, answer verification, fan-out, data engineering, data quality, data lineage, DuckDB, Postgres, SQLite, ClickHouse, BigQuery, Snowflake, Postgres health check, dbt, SARIF, pre-commit, GitHub Action, PII, prompt injection, Claude Code, Codex, Cursor, Gemini CLI">
 <link rel="canonical" href="https://laaielichter.github.io/Gulliver/">
 <meta name="theme-color" content="#f6f2e7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#f6f2e7" media="(prefers-color-scheme: dark)">
@@ -42,8 +42,8 @@
    "name": "laaielichter",
    "url": "https://github.com/laaielichter"
   },
-  "keywords": "MCP server, AI agents, SQL, cost estimate, scale lint, query optimization, text-to-SQL, answer verification, data engineering, SARIF, pre-commit, GitHub Action, PII, prompt injection, security, DuckDB, Postgres, BigQuery, Snowflake",
-  "softwareVersion": "0.7.1"
+  "keywords": "MCP server, AI agents, SQL, cost estimate, scale lint, query optimization, text-to-SQL, answer verification, data engineering, SARIF, pre-commit, GitHub Action, PII, prompt injection, security, DuckDB, Postgres, SQLite, ClickHouse, BigQuery, Snowflake",
+  "softwareVersion": "0.8.0"
  },
  {
   "@context": "https://schema.org",
@@ -102,7 +102,7 @@
     "name": "How is this different from EXPLAIN or a BigQuery dry run?",
     "acceptedAnswer": {
      "@type": "Answer",
-     "text": "Gulliver uses those for the preflight. On top of that it rehearses on samples to show how runtime and output rows grow, rewrites slow SQL with a stated guarantee, enforces a budget, and writes a receipt, in one JSON format across five engines."
+     "text": "Gulliver uses those for the preflight. On top of that it rehearses on samples to show how runtime and output rows grow, rewrites slow SQL with a stated guarantee, enforces a budget, and writes a receipt, in one JSON format across six engines."
     }
    },
    {
@@ -110,7 +110,7 @@
     "name": "Is it ready for production on BigQuery and Snowflake?",
     "acceptedAnswer": {
      "@type": "Answer",
-     "text": "Not yet. Both are beta and have been tested against fakes, not live accounts. DuckDB and Postgres are tested in CI, Postgres against a live server. Reports from real warehouses are very welcome."
+     "text": "Not yet. Both are beta and have been tested against fakes, not live accounts. DuckDB, SQLite, Postgres and ClickHouse are tested in CI, the last two against a live server. Reports from real warehouses are very welcome."
     }
    }
   ]
@@ -269,11 +269,45 @@ footer{padding:40px 0 60px;border-top:1px solid var(--rule);color:var(--ink-2);f
 <body>
 <noscript><style>.sample-controls,.tabs,.copy-panel,#copy{display:none}.panel[hidden]{display:block}</style></noscript>
 <div class="wrap">
-<a class="skip-link" href="#top">Skip to content</a><header class="top"><a class="brand" href="./"><img src="logo.svg" width="38" height="38" alt="">Gulliver<span class="brand-marker" aria-hidden="true">/</span></a><nav aria-label="Sections"><a href="#how">The journey</a><a href="#fix">SQL fixes</a><a href="#tools">Toolkit</a><a class="nav-gh" href="https://github.com/laaielichter/Gulliver">GitHub <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a><a class="nav-cta" href="#install">Get started</a></nav></header>
-<main id="top"><div class="hero expedition-hero"><div class="hero-copy"><a class="edition" href="https://github.com/laaielichter/Gulliver/blob/main/CHANGELOG.md"><span></span> v0.7.1 · An expedition in better SQL <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a><p class="eyebrow">A DRESS REHEARSAL FOR YOUR AGENT’S SQL</p><h1>Small tests.<br>Big data.<br><em>Fewer surprises.</em></h1><p class="lede">Find out what your query will do before it meets your biggest tables. Estimate, rehearse on a sample, and go full scale within your budget.</p><div class="hero-actions"><a class="button primary" href="#install">Start your first rehearsal <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a><a class="text-link" href="#demo">See it in action <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a></div><div class="install"><span aria-hidden="true">$</span><code id="cmd">uvx gulliver-mcp</code><button type="button" id="copy">Copy</button></div><p class="hero-note">MCP + CLI · Runs on your machine · Open source · MIT</p></div>
+<a class="skip-link" href="#top">Skip to content</a><header class="top"><a class="brand" href="./"><img src="logo.svg" width="38" height="38" alt="">Gulliver<span class="brand-marker" aria-hidden="true">/</span></a><nav aria-label="Sections"><a href="#how">The journey</a><a href="#agents">For agents</a><a href="#fix">SQL fixes</a><a href="#tools">Toolkit</a><a class="nav-gh" href="https://github.com/laaielichter/Gulliver">GitHub <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a><a class="nav-cta" href="#install">Get started</a></nav></header>
+<main id="top"><div class="hero expedition-hero"><div class="hero-copy"><a class="edition" href="https://github.com/laaielichter/Gulliver/blob/main/CHANGELOG.md"><span></span> v0.8.0 · An expedition in better SQL <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a><p class="eyebrow">A DRESS REHEARSAL FOR YOUR AGENT’S SQL</p><h1>Small tests.<br>Big data.<br><em>Fewer surprises.</em></h1><p class="lede">Find out what your query will do before it meets your biggest tables. Your agent estimates the cost, rehearses on a sample, and goes full scale only inside your budget.</p><div class="hero-actions"><a class="button primary" href="#install">Start your first rehearsal <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a><a class="text-link" href="#demo">See it in action <svg class="ui-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M5 5h10v10"/></svg></a></div><div class="install"><span aria-hidden="true">$</span><code id="cmd">uvx gulliver-mcp</code><button type="button" id="copy">Copy</button></div><p class="hero-note">MCP + CLI · Runs on your machine · Open source · MIT</p></div>
 <figure class="rehearsal-card" id="ladder" aria-labelledby="ladder-title"><div class="card-topline"><span><i></i> FIELD NOTES / 001</span><span>RECORDED DEMO</span></div><div class="card-intro"><p class="eyebrow">KNOW THE SCALE BEFORE YOU TAKE THE LEAP</p><h2 id="ladder-title">One self-join.<br>A much bigger result.</h2><p>5 million input rows per table · DuckDB</p></div><div class="sample-controls" role="group" aria-label="Explore the recorded rehearsal"><button type="button" data-sample="1" aria-pressed="false">1%</button><button type="button" data-sample="3" aria-pressed="false">3%</button><button type="button" data-sample="10" aria-pressed="true">10%</button><button type="button" data-sample="100" aria-pressed="false">100% forecast</button></div><div class="sample-readout" role="status"><div><span id="sample-name">10% rehearsal</span><strong id="sample-rows">25,531,916</strong><span class="row-label">output rows</span></div><span id="sample-detail">4.0825 s · observed</span></div><svg class="growth-chart" viewBox="0 0 440 238" role="img" aria-labelledby="chart-title chart-desc"><title id="chart-title">Output rows at each rehearsal size</title><desc id="chart-desc">Linear scale from zero to 400 million rows. Observed output: 1 percent 2,538,840; 3 percent 7,625,948; 10 percent 25,531,916. The 100 percent forecast is 256,655,285 with range 179,658,700 to 384,982,928.</desc><line x1="52" y1="192.0" x2="421" y2="192.0" class="chart-grid"/><text x="40" y="195.0" class="chart-axis" text-anchor="end">0M</text><line x1="52" y1="147.0" x2="421" y2="147.0" class="chart-grid"/><text x="40" y="150.0" class="chart-axis" text-anchor="end">100M</text><line x1="52" y1="102.0" x2="421" y2="102.0" class="chart-grid"/><text x="40" y="105.0" class="chart-axis" text-anchor="end">200M</text><line x1="52" y1="57.0" x2="421" y2="57.0" class="chart-grid"/><text x="40" y="60.0" class="chart-axis" text-anchor="end">300M</text><line x1="52" y1="12.0" x2="421" y2="12.0" class="chart-grid"/><text x="40" y="15.0" class="chart-axis" text-anchor="end">400M</text><g data-chart-sample="1" data-selected="false" class="chart-sample observed"><rect x="72" y="190.858" width="44" height="1.142" rx="1" class="chart-column"/><text x="94" y="218" class="chart-label" text-anchor="middle">1%</text></g><g data-chart-sample="3" data-selected="false" class="chart-sample observed"><rect x="163" y="188.568" width="44" height="3.432" rx="1" class="chart-column"/><text x="185" y="218" class="chart-label" text-anchor="middle">3%</text></g><g data-chart-sample="10" data-selected="true" class="chart-sample observed"><rect x="254" y="180.511" width="44" height="11.489" rx="1" class="chart-column"/><text x="276" y="218" class="chart-label" text-anchor="middle">10%</text></g><g data-chart-sample="100" data-selected="false" class="chart-sample prediction"><rect x="345" y="76.505" width="44" height="115.495" rx="1" class="chart-column"/><rect x="338" y="18.758" width="58" height="92.396" class="forecast-band"/><path d="M367 18.758V111.154M358 18.758h18M358 111.154h18" class="forecast-range"/><text x="367" y="218" class="chart-label" text-anchor="middle">100%</text></g></svg><div class="chart-legend"><span><i class="observed-key"></i> Observed</span><span><i class="forecast-key"></i> Forecast + range</span><span>Linear scale</span></div><div class="forecast-summary"><div><span>AT FULL SCALE</span><b>≈ 256.7M rows</b></div><p>Estimated range: 179.7M–385.0M.<br>The real full run returned <b>254,966,150</b>.</p></div><figcaption>This recorded example illustrates row growth. Estimates vary by query, data and engine.</figcaption></figure></div>
-<div class="engine-strip"><span>SMALL REHEARSALS. FAMILIAR WAREHOUSES.</span><b>DuckDB</b><b>Postgres</b><b>BigQuery <small>beta</small></b><b>Snowflake <small>beta</small></b></div>
+<div class="engine-strip"><span>SMALL REHEARSALS. FAMILIAR DATABASES.</span><b>DuckDB</b><b>Postgres</b><b>SQLite</b><b>ClickHouse <small>beta</small></b><b>BigQuery <small>beta</small></b><b>Snowflake <small>beta</small></b></div>
 <section class="lead-in"><div><p class="eyebrow">BECAUSE “IT WORKS” IS ONLY THE FIRST QUESTION</p><h2 class="sec">An answer is good.<br><em>An informed run is better.</em></h2></div><p>Agents can write SQL that works on a tiny table and grows into an expensive surprise. Give yours a map of the data, a rehearsal of the query, and a clear next step.</p></section>
+<section id="agents" aria-labelledby="agents-h">
+  <p class="eyebrow">MADE FOR AGENTS OF EVERY KIND</p><h2 class="sec" id="agents-h">Light to carry.<br>Easy to follow.</h2>
+  <p class="sub">Everything an agent loads costs room to think. Gulliver shows it six tools and keeps the other eighteen one call away, so a small model with little room can use it too.</p>
+  <div class="agent-grid">
+    <figure class="agent-card" aria-labelledby="weight-h">
+      <h3 id="weight-h">Tool list the agent has to read</h3>
+      <ul class="weight">
+        <li><span>Gulliver 0.7.1</span><i style="--w:100%"></i><b>51.3 KB</b></li>
+        <li><span>0.8.0, every tool</span><i style="--w:86%"></i><b>44.1 KB</b></li>
+        <li class="now"><span>0.8.0, by default</span><i style="--w:8.8%"></i><b>4.5 KB</b></li>
+      </ul>
+      <figcaption>Size of the tool names, descriptions and schemas that the server sends at the start. Nothing is lost: <code>gulliver_more</code> finds, explains and calls every other tool.</figcaption>
+    </figure>
+    <div class="agent-card">
+      <h3>Every answer says what to do next</h3>
+      <pre><code>{
+  "status": "error",
+  "did_you_mean": [
+    {"unknown": "evnts", "use": ["events"]}
+  ],
+  "next_step": "The engine rejected the SQL. Use a name
+    from did_you_mean, then preflight again."
+}</code></pre>
+      <p>A status, the facts and one next step, in short JSON. A wrong table name comes back with the right one.</p>
+    </div>
+    <div class="agent-card wide">
+      <h3>One command, every agent you use</h3>
+      <p>Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI, GitHub Copilot CLI, Kiro, VS Code and Windsurf. It prints the text for opencode and Zed. No MCP? Every tool is also a command with <code>--json</code>, and a function definition for OpenAI and Gemini.</p>
+      <pre><code>gulliver discover --write   # finds your databases
+gulliver setup --all        # adds Gulliver to your agents</code></pre>
+    </div>
+  </div>
+</section>
+
 <section id="how" aria-labelledby="how-h">
   <p class="eyebrow">FROM LILLIPUT TO THE LAND OF GIANTS</p><h2 class="sec" id="how-h">A small step before<br>the big leap.</h2>
   <p class="sub">Every answer carries a <code>status</code> and a <code>next_step</code>, so even a small model knows what to do. Limits are set by a human in <code>gulliver.toml</code>; the agent cannot raise them or approve itself.</p>
@@ -323,13 +357,17 @@ footer{padding:40px 0 60px;border-top:1px solid var(--rule);color:var(--ink-2);f
   <p class="eyebrow">YOUR NEXT QUERY STARTS HERE</p><h2 class="sec" id="install-h">Bring your agent.<br>Give it a little foresight.</h2>
   <p class="sub">Point it at a warehouse with <code>--dsn</code>, or at a <code>gulliver.toml</code> with connections and budgets. To try it without a warehouse, run <code>gulliver demo</code>.</p>
   <div class="tabs" role="tablist" aria-label="Agent">
-    <button role="tab" aria-selected="true" aria-controls="p-claude" id="t-claude">Claude Code</button>
+    <button role="tab" aria-selected="true" aria-controls="p-every" id="t-every">Every agent</button>
+    <button role="tab" aria-selected="false" aria-controls="p-claude" id="t-claude" tabindex="-1">Claude Code</button>
     <button role="tab" aria-selected="false" aria-controls="p-codex" id="t-codex" tabindex="-1">Codex CLI</button>
     <button role="tab" aria-selected="false" aria-controls="p-json" id="t-json" tabindex="-1">Other MCP clients</button>
     <button role="tab" aria-selected="false" aria-controls="p-vscode" id="t-vscode" tabindex="-1">VS Code</button>
     <button role="tab" aria-selected="false" aria-controls="p-cli" id="t-cli" tabindex="-1">CLI only</button>
   </div>
-  <div class="panel" role="tabpanel" id="p-claude" aria-labelledby="t-claude"><button class="copy-panel" type="button" data-copy-panel="p-claude">Copy setup</button><pre><code>claude mcp add gulliver -- uvx gulliver-mcp --dsn /abs/path/data.duckdb
+  <div class="panel" role="tabpanel" id="p-every" aria-labelledby="t-every"><button class="copy-panel" type="button" data-copy-panel="p-every">Copy setup</button><pre><code>pip install gulliver-mcp
+gulliver discover --write   # finds your databases, writes gulliver.toml
+gulliver setup --all        # adds Gulliver to every agent it finds</code></pre><p>It keeps what is already in each settings file, makes a backup, and never writes a password. Add <code>--dry-run</code> to look first.</p></div>
+  <div class="panel" role="tabpanel" id="p-claude" aria-labelledby="t-claude" hidden><button class="copy-panel" type="button" data-copy-panel="p-claude">Copy setup</button><pre><code>claude mcp add gulliver -- uvx gulliver-mcp --dsn /abs/path/data.duckdb
 
 # or as a plugin, with the skill included
 /plugin marketplace add laaielichter/Gulliver
@@ -365,29 +403,35 @@ gulliver tools --format openai   # function definitions for any API</code></pre>
 <section id="tools" aria-labelledby="tools-h">
   <p class="eyebrow">TOOLS FOR THE REST OF THE JOURNEY</p><h2 class="sec" id="tools-h">A bigger picture<br>of your pipeline.</h2>
   <p class="sub">Twenty-three MCP tools in total, each also a CLI command with <code>--json</code>. Your agent sees six of them, 4.5 KB of tool schema instead of 44.1 KB, and reaches the rest through <code>gulliver_more</code>.</p>
-  <div class="tools">
+  <div class="tool-group"><div class="tool-head"><h3>Is the answer right?</h3><p>Before a number leaves the building.</p></div><div class="tools">
+    <div><code>gulliver_verify_answer</code><span>Is the number right? Measures on the real data whether a join repeats or leaves out rows, whether <code>NOT IN</code> meets a NULL, the grain, and the total against a second formulation (GA001–GA008). <code>fail</code> means do not present it.</span></div>
+    <div><code>gulliver_check</code><span>Unique keys, not null, accepted values, ranges, freshness, relationships and row-count jumps in one scan, plus anomaly checks against the check’s own history.</span></div>
+    <div><code>gulliver_diff</code><span>Do two queries or tables return the same rows? Hashed inside the engine, also across engines. <code>--values</code> shows left and right for the keys that changed.</span></div>
+    <div><code>gulliver_test</code><span>Unit-test a model on CSV fixture rows in a private in-memory DuckDB. No connection, no cost.</span></div>
+  </div></div>
+  <div class="tool-group"><div class="tool-head"><h3>Why is it slow or expensive?</h3><p>From one query to the whole server.</p></div><div class="tools">
+    <div><code>gulliver_explain</code><span>Why a query is slow: the plan as findings GX001–GX005 with a next step, and index candidates. On Postgres with hypopg each candidate is tested as a hypothetical index.</span></div>
     <div><code>gulliver_health</code><span>What is wrong in a Postgres database: duplicate and unused indexes, dead rows, sequences near their limit, long transactions and more. Every finding has a fix for you to review.</span></div>
+    <div><code>gulliver_top</code><span>The most expensive repeated queries from query history, with same-rows fixes priced per month.</span></div>
+    <div><code>gulliver_profile</code><span>What a column holds: null share, distinct count, min, max, top values and a histogram in one budget-gated scan, through the result guard.</span></div>
+  </div></div>
+  <div class="tool-group"><div class="tool-head"><h3>What breaks if I change this?</h3><p>For pull requests and schema changes.</p></div><div class="tools">
+    <div><code>gulliver_review</code><span>A PR gate for SQL models: new lint, breaking changes, downstream impact, cost per month and dbt project rules GP001–GP004. Also a GitHub Action.</span></div>
     <div><code>gulliver_impact</code><span>What breaks if you change or drop a column: column-level lineage over SQL models or a dbt manifest, down to the dbt exposures it reaches. Exports as OpenLineage or Mermaid.</span></div>
     <div><code>gulliver_drift</code><span>Columns removed, retyped or added since the last snapshot, and the models they break.</span></div>
-    <div><code>gulliver_diff</code><span>Do two queries or tables return the same rows? Hashed inside the engine, also across engines. <code>--values</code> shows left and right for the keys that changed.</span></div>
-    <div><code>gulliver_translate</code><span>SQL between DuckDB, Postgres, BigQuery and Snowflake, with warnings.</span></div>
-    <div><code>gulliver_incremental</code><span>Can a full-rebuild model be incremental? The SQL, the dbt config and the rows it saves.</span></div>
-    <div><code>gulliver_check</code><span>Unique keys, not null, accepted values, ranges, freshness, relationships and row-count jumps in one scan, plus anomaly checks against the check’s own history.</span></div>
-    <div><code>gulliver_top</code><span>The most expensive repeated queries from query history, with same-rows fixes priced per month.</span></div>
-    <div><code>gulliver_review</code><span>A PR gate for SQL models: new lint, breaking changes, downstream impact, cost per month and dbt project rules GP001–GP004. Also a GitHub Action.</span></div>
-    <div><code>gulliver_explain</code><span>Why a query is slow: the plan as findings GX001–GX005 with a next step, and index candidates. On Postgres with hypopg each candidate is tested as a hypothetical index.</span></div>
-    <div><code>gulliver_profile</code><span>What a column holds: null share, distinct count, min, max, top values and a histogram in one budget-gated scan, through the result guard.</span></div>
-    <div><code>gulliver_query</code><span>Named queries a human saved in <code>gulliver.toml</code>, with typed parameters that are bound, never pasted. Still estimated and gated.</span></div>
-    <div><code>gulliver_verify_answer</code><span>Is the number right? Measures on the real data whether a join repeats or leaves out rows, whether <code>NOT IN</code> meets a NULL, the grain, and the total against a second formulation (GA001–GA008). <code>fail</code> means do not present it.</span></div>
-    <div><code>gulliver_test</code><span>Unit-test a model on CSV fixture rows in a private in-memory DuckDB. No connection, no cost.</span></div>
-    <div><code>gulliver_migration_lint</code><span>Lint DDL before it runs: locks, table rewrites and dropped or renamed columns, rules GM001–GM012.</span></div>
     <div><code>gulliver lint models/</code><span>Lint every SQL file in CI, dbt Jinja included: SARIF, GitHub, GitLab, JUnit and Markdown output, inline ignores, pre-commit hooks.</span></div>
-  </div>
+  </div></div>
+  <div class="tool-group"><div class="tool-head"><h3>Build it once, build it well</h3><p>Models, migrations, dialects and saved queries.</p></div><div class="tools">
+    <div><code>gulliver_incremental</code><span>Can a full-rebuild model be incremental? The SQL, the dbt config and the rows it saves.</span></div>
+    <div><code>gulliver_translate</code><span>SQL between DuckDB, Postgres, BigQuery and Snowflake, with warnings.</span></div>
+    <div><code>gulliver_migration_lint</code><span>Lint DDL before it runs: locks, table rewrites and dropped or renamed columns, rules GM001–GM012.</span></div>
+    <div><code>gulliver_query</code><span>Named queries a human saved in <code>gulliver.toml</code>, with typed parameters that are bound, never pasted. Still estimated and gated.</span></div>
+  </div></div>
 </section>
 
 <section id="compare" aria-labelledby="cmp-h">
   <h2 class="sec" id="cmp-h">How it compares</h2>
-  <p class="sub">Based on each project's public docs in November 2026. If something is out of date, <a href="https://github.com/laaielichter/Gulliver/issues/new">open an issue</a>.</p>
+  <p class="sub">Based on each project's public docs in December 2026. If something is out of date, <a href="https://github.com/laaielichter/Gulliver/issues/new">open an issue</a>.</p>
   <div class="scroll">
   <table class="cmp">
     <thead><tr><th scope="col"></th><th scope="col">Gulliver</th><th scope="col">cost-guard-mcp</th><th scope="col">Database MCP servers</th><th scope="col">dbt-mcp, dbt --sample</th></tr></thead>
@@ -399,12 +443,13 @@ gulliver tools --format openai   # function definitions for any API</code></pre>
       <tr><th scope="row">Blocks side-effect functions and file access in a SELECT</th><td>Yes, plus a DuckDB engine sandbox</td><td>No</td><td>Varies; a read-only database user is strongest</td><td>No</td></tr>
       <tr><th scope="row">Personal data and prompt injection in results</th><td>Masked or flagged, rows marked untrusted</td><td>No</td><td>Some wrap results with a warning</td><td>No</td></tr>
       <tr><th scope="row">Query plan findings and index candidates</th><td>Yes, labeled heuristic or confirmed (hypopg)</td><td>No</td><td>Postgres MCP Pro tunes indexes</td><td>No</td></tr>
+      <tr><th scope="row">Health of the database itself</th><td>14 checks for Postgres, with a fix for each</td><td>No</td><td>Postgres MCP Pro: yes</td><td>No</td></tr>
       <tr><th scope="row">Lint and cost review on pull requests</th><td>SARIF, GitHub Action, migration lint</td><td>No</td><td>No</td><td>No</td></tr>
-      <tr><th scope="row">Engines</th><td>DuckDB, Postgres, BigQuery and Snowflake (beta)</td><td>BigQuery, Snowflake, Databricks</td><td>Many</td><td>dbt projects</td></tr>
+      <tr><th scope="row">Engines</th><td>DuckDB, Postgres, SQLite; ClickHouse, BigQuery and Snowflake in beta</td><td>BigQuery, Snowflake, Databricks</td><td>Many</td><td>dbt projects</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="honest">What Gulliver does not do: run your pipelines, replace dbt, or host anything for you. There is no Databricks engine yet, and BigQuery and Snowflake have only been tested against fakes so far.</p>
+  <p class="honest">What Gulliver does not do: run your pipelines, replace dbt, or host anything for you. There is no MySQL, SQL Server or Databricks engine yet, and BigQuery and Snowflake have only been tested against fakes so far.</p>
 </section>
 
 <section id="faq" aria-labelledby="faq-h">
@@ -418,7 +463,7 @@ gulliver tools --format openai   # function definitions for any API</code></pre>
     <details><summary>Can Gulliver tell whether the number is right?</summary><p>In part. <code>gulliver verify-answer</code> measures, on the real data, the traps that make a query’s number wrong while it still runs: joins that repeat or leave out rows, a <code>LEFT JOIN</code> turned into an inner join, <code>NOT IN</code> over a NULL, more than one row per grain, and a total that differs from a known number or a second query. It checks the SQL against the data, not against the question: a query with the wrong date range still passes.</p></details>
     <details><summary>Can the agent change or delete data?</summary><p>Not by default. Only <code>SELECT</code> runs. Writes (CREATE TABLE AS SELECT, INSERT SELECT) need both the call and a human-set <code>allow_write</code> on the connection, and the agent cannot approve its own runs.</p></details>
     <details><summary>How is this different from EXPLAIN or a BigQuery dry run?</summary><p>Gulliver uses those for the preflight. On top of that it rehearses on samples to show how runtime and output rows grow, rewrites slow SQL with a stated guarantee, enforces a budget, and writes a receipt, in one JSON format across five engines.</p></details>
-    <details><summary>Is it ready for production on BigQuery and Snowflake?</summary><p>Not yet. Both are beta and have been tested against fakes, not live accounts. DuckDB and Postgres are tested in CI, Postgres against a live server. Reports from real warehouses are very welcome.</p></details>
+    <details><summary>Is it ready for production on BigQuery and Snowflake?</summary><p>Not yet. Both are beta and have been tested against fakes, not live accounts. DuckDB, SQLite, Postgres and ClickHouse are tested in CI, the last two against a live server. Reports from real warehouses are very welcome.</p></details>
   </div>
 </section>
 
@@ -431,14 +476,17 @@ gulliver tools --format openai   # function definitions for any API</code></pre>
         <li>Live tests for BigQuery and Snowflake, so they can leave beta.</li>
         <li>A Postgres check for user functions in untrusted languages or with <code>SECURITY DEFINER</code> (GS005).</li>
         <li>More same-rows rewrites in <code>gulliver_fix</code>.</li>
-        <li>A Databricks engine.</li>
+        <li>Engines for MySQL, SQL Server, Databricks, Redshift and Trino.</li>
+        <li>A language server, so findings show up while you type.</li>
       </ol>
     </div>
     <div class="join">
-      <h3>Help build it</h3>
-      <p>Gulliver is young and the issues are small and well described. Seen an agent's SQL go wrong at scale? That example can become the next lint rule.</p>
+      <h3>Your name belongs here</h3>
+      <p>About a hundred open issues, from a ten-line first contribution to a complete engine. Each one says where to start and when it is done, and you get a kind review. Seen an agent's SQL go wrong at scale? That example can become the next lint rule.</p>
       <div class="links">
-        <a class="primary" href="https://github.com/laaielichter/Gulliver/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Good first issues</a>
+        <a class="primary" href="https://github.com/laaielichter/Gulliver/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22">Start easy</a>
+        <a href="https://github.com/laaielichter/Gulliver/issues?q=is%3Aissue+is%3Aopen+label%3Aintermediate">A step up</a>
+        <a href="https://github.com/laaielichter/Gulliver/issues?q=is%3Aissue+is%3Aopen+label%3Aadvanced">Go big</a>
         <a href="https://github.com/laaielichter/Gulliver/issues/new/choose">Share a case</a>
         <a href="https://github.com/laaielichter/Gulliver/blob/main/CONTRIBUTING.md">Contributing guide</a>
       </div>
