@@ -114,6 +114,14 @@ def _print_human(result: dict[str, Any]) -> None:
             tag = c.get("sensitive")
             print(f"  {c['name']:30} {c['type']}" + (f"  [{tag['kind']}: {tag['category']}, {tag['action']}]"
                                                      if tag else ""))
+        if t.get("primary_key"):
+            print(f"primary key: {', '.join(t['primary_key'])}")
+        for fk in t.get("foreign_keys") or []:
+            print(f"foreign key: {', '.join(fk['columns'])} -> {fk['references']}")
+        for ref in t.get("referenced_by") or []:
+            print(f"referenced by: {ref}")
+        for j in t.get("likely_joins") or []:
+            print(f"likely join: {j['column']} -> {j['to']} (by name, not declared)")
         print(f"\nnext: {result.get('next_step', '')}")
         return
     if "fixed_sql" in result:
@@ -487,7 +495,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("tools", help="Print tool definitions for MCP, OpenAI or Gemini function calling")
     p.add_argument("--format", choices=["mcp", "openai", "gemini"], default="mcp")
-    p.add_argument("--toolset", default="all", help="all, core, pipeline, or a comma list of those and tool names")
+    p.add_argument("--toolset", default="all",
+                   help="all (default), lean, core, pipeline, or a comma list of core, pipeline and tool names")
 
     from .cli_extra import add_arguments as extra_arguments
 
@@ -497,7 +506,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--http", action="store_true", help="Serve over HTTP instead of stdio")
     p.add_argument("--host", default="127.0.0.1", help="HTTP host to bind when using --http (default: 127.0.0.1)")
     p.add_argument("--port", type=int, default=8765, help="HTTP port to bind when using --http (default: 8765)")
-    p.add_argument("--toolset", default="all", help="all, core, pipeline, or a comma list of those and tool names")
+    p.add_argument("--toolset", default="lean",
+                   help="lean (default), all, core, pipeline, or a comma list of core, pipeline and tool names")
     p.add_argument("--allowed-host", action="append", default=[], metavar="NAME[:PORT]",
                    help="With --http: only serve requests whose Host header is this name (repeatable). A --host "
                         "other than loopback needs this or the GULLIVER_MCP_TOKEN environment variable")
@@ -519,6 +529,14 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             from .demo import build_demo
 
             return _emit(build_demo(args.path, events=args.events, overwrite=args.overwrite), args.json)
+        if args.command == "discover":
+            from . import discover
+
+            result = discover.discover(write=args.write, test=args.test)
+            if args.json:
+                return _emit(result, True)
+            print(discover.render_text(result))
+            return EXIT.get(str(result.get("status")), 1)
         if args.command == "tools":
             from .mcp_server import export_tools
 

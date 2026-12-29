@@ -34,7 +34,12 @@ An open-source MCP server and CLI that gives AI agents a dress rehearsal for SQL
 
 <p align="center">Works with <b>Claude Code</b>, <b>Codex</b>, <b>Cursor</b>, <b>Gemini CLI</b>, Claude Desktop, VS Code, Windsurf and any MCP client, on <b>DuckDB</b>, <b>Postgres</b>, <b>BigQuery</b> and <b>Snowflake</b>.</p>
 
-> **New in 0.6.0:** answer verification, one new MCP tool (22 in total) and one new prompt.
+> **Coming in 0.8.0 (on `main`, not on PyPI yet):** a tool list that costs an agent 4.5 KB instead of 51.3 KB, with every tool still
+> in reach, `gulliver setup` to add Gulliver to every agent you use, `gulliver discover` to find your databases,
+> `gulliver health` for Postgres (GH001-GH014), keys and likely joins in `inspect`, and "did you mean" for a wrong
+> table or column name. See the [changelog](https://github.com/laaielichter/Gulliver/blob/main/CHANGELOG.md).
+>
+> **In 0.6.0:** answer verification, one new MCP tool and one new prompt.
 > `gulliver verify-answer` (MCP `gulliver_verify_answer`, prompt `verified-answer`) takes the SQL behind a number
 > and measures on the real data the traps that make the number wrong while the query still runs: joins that repeat
 > rows (fan-out, chasm traps) or leave rows out, a `WHERE` that turns a `LEFT JOIN` into an inner join, `NOT IN`
@@ -88,7 +93,7 @@ Gulliver sits between the agent and the warehouse:
 
 | Step | Tool | What happens |
 |---|---|---|
-| 1 | `gulliver_inspect` | Which tables are big? Rows, bytes, partitions, columns. Metadata only, free. |
+| 1 | `gulliver_inspect` | Which tables are big? Rows, bytes, partitions, columns, keys and likely joins. Metadata only, free. |
 | 2 | `gulliver_preflight` | Bytes, rows and money **before** running, plus **scale lint** (20 rules), the read-only gate and the budget gate. When a safe rewrite exists, the answer already contains the fixed SQL (`autofix`). |
 | 3 | `gulliver_rehearse` | Runs the query on 1%, 3% and 10% samples, fits a growth curve and **predicts the full run** with a confidence range. Catches joins that multiply rows. |
 | 4 | `gulliver_run` | Runs the full query only inside the budget. Otherwise answers `needs_rehearsal` or `needs_approval`. The rows come back marked as untrusted data, with secrets masked and personal data flagged. |
@@ -134,6 +139,7 @@ And for the pipeline around the query (details in [Pipeline tools](#pipeline-too
 | `gulliver_top` | "Which repeated queries cost the most, and how do I fix them?" Query history grouped by shape, with same-rows fixes priced per month. |
 | `gulliver_review` | "Is this pull request safe to merge?" New lint, breaking changes, downstream impact and cost per month of the changed models. |
 | `gulliver_explain` | "Why is this query slow?" The query plan as findings (GX001-GX005) with a next step, plus index candidates labeled heuristic or confirmed. `EXPLAIN ANALYZE` only inside the budget gate. [Details](docs/features/explain.md) |
+| `gulliver_health` | "Is something wrong in this Postgres database?" 14 checks (GH001-GH014): invalid, duplicate and unused indexes, foreign keys without an index, dead rows, sequences near their limit, long transactions, wraparound, replication. Reads catalogs only; each finding has a fix for the human. [Details](docs/features/health.md) |
 | `gulliver_profile` | "What is in this column?" Null share, distinct count, min, max, top values and a histogram in one budget-checked scan, through the result guard. [Details](docs/features/profile.md) |
 | `gulliver_test` | "Does this model still return the right rows?" A unit test on CSV fixture rows in a private in-memory DuckDB: no connection, no cost. [Details](docs/features/model-tests.md) |
 | `gulliver_migration_lint` | "Is this migration safe to run?" DDL checked for locks, table rewrites and dropped or renamed columns (GM001-GM012), ranked by table size with a connection. [Details](docs/features/migrations.md) |
@@ -189,6 +195,18 @@ npx -y gulliver-mcp --dsn path/to/warehouse.duckdb
 
 Point it at a database with `--dsn`, or at a [`gulliver.toml`](#configuration) with connections and budgets
 (`--config`). No warehouse yet? Run `gulliver demo` and use `gulliver_demo.duckdb`.
+
+### Every agent at once (from 0.8.0)
+
+```bash
+pip install gulliver-mcp
+gulliver discover --write    # finds your databases (environment, .env, dbt profiles, DuckDB files), writes gulliver.toml
+gulliver setup --all         # adds the server to each agent on this machine
+```
+
+`gulliver setup` knows Claude Code, Claude Desktop, Codex, GitHub Copilot CLI, Cursor, Gemini CLI, Kiro, VS Code,
+Windsurf, opencode and Zed. It keeps what is in their files, makes a backup, and never writes a password;
+`--dry-run` shows what it would do. Details: [docs/features/setup.md](docs/features/setup.md). Or do it by hand:
 
 ### Claude Code
 
@@ -266,9 +284,11 @@ ready-made function-calling definitions for the OpenAI or Gemini APIs.
 
 ### More of MCP than tools
 
-All 22 tool schemas take about 51.3 KB of the agent's context. `gulliver-mcp --toolset core` loads only the
-8 query tools (about 15.3 KB); `--toolset pipeline` loads the pipeline tools; a comma list mixes sets and tool
-names. The server also offers resources (`gulliver://rules`, `gulliver://status`, table metadata, receipts),
+All 23 tool schemas take about 44.1 KB of the agent's context. So from 0.8.0 the server lists six by default, in 4.5 KB:
+`gulliver_inspect`, `gulliver_preflight`, `gulliver_rehearse`, `gulliver_run`, `gulliver_verify_answer`, and
+`gulliver_more`, which lists the other tools, explains one, and calls it. Nothing is lost, and a call to a hidden tool
+by its own name works too. `--toolset all` lists everything, `--toolset core` the 8 query tools (13.4 KB),
+`--toolset pipeline` the pipeline tools; a comma list mixes sets and tool names. The server also offers resources (`gulliver://rules`, `gulliver://status`, table metadata, receipts),
 prompts (`safe-query-loop`, `refactor-and-prove`, `make-incremental`, `verified-answer`), progress during a rehearsal, and a typed
 `outputSchema` on every tool.
 
@@ -295,10 +315,10 @@ measured in this repository. Open an issue if something here is wrong or out of 
 | How read-only is enforced | parser + function and file denylist (GS001-GS004), engine sandbox on DuckDB, read-only session | one read-only statement | read-only transaction + parser | read-only tool / IAM | keyword allowlist | a real read-only database user (strongest) | read-only mode |
 | Personal data / prompt injection in results | ✓ mask or flag, `untrusted` envelope, injection scan (patterns) | – | – | – | – | results wrapped with a warning | PII detection before running |
 | Loop and runaway detection | ✓ | – | – | – | – | – | – |
-| Index tuning, health checks | index candidates from the plan and the query history, tested as hypothetical indexes with hypopg on Postgres; no health checks | – | ✓ | Postgres observability tools | opt-in health check | – | – |
+| Index tuning, health checks | index candidates from the plan and the query history, tested as hypothetical indexes with hypopg on Postgres; 14 Postgres health checks (GH001-GH014) | – | ✓ | Postgres observability tools | opt-in health check | – | – |
 | Lineage, data diff, drift, incremental, quality checks | ✓ | – | – | – | – | – | lineage and many more tools |
-| Engines | DuckDB, Postgres (tested in CI); BigQuery, Snowflake (beta, tested with fakes) | BigQuery, Snowflake, Databricks | Postgres | many | Postgres, MySQL, MariaDB, SQL Server, Oracle, SQLite | Supabase Postgres | about 10 warehouses |
-| Tool schema in the agent's context | 22 tools, 51.3 KB; `--toolset core` 15.3 KB | 4 tools | 9 tools | ≈19k tokens for 28 tools (measured by DBHub) | ≈1.4k tokens (its own claim) | ≈19k tokens (measured by DBHub) | 100+ tools |
+| Engines | DuckDB, Postgres (tested in CI); ClickHouse (beta, tested in CI); BigQuery, Snowflake (beta, tested with fakes) | BigQuery, Snowflake, Databricks | Postgres | many | Postgres, MySQL, MariaDB, SQL Server, Oracle, SQLite | Supabase Postgres | about 10 warehouses |
+| Tool schema in the agent's context | 6 tools, 4.5 KB by default, the rest through `gulliver_more` (all: 44.1 KB) | 4 tools | 9 tools | ≈19k tokens for 28 tools (measured by DBHub) | ≈1.4k tokens (its own claim) | ≈19k tokens (measured by DBHub) | 100+ tools |
 | Open source | ✓ MIT | ✓ MIT | ✓ MIT | ✓ | ✓ | ✓ | ✓ MIT |
 
 **SQL in CI and on pull requests**
@@ -315,11 +335,10 @@ measured in this repository. Open an issue if something here is wrong or out of 
 | Data diff | ✓ CLI, also across engines | – | – | – | ✓ two builds | ✓ |
 | Price | free | free | free | free | open source + paid cloud | paid |
 
-Where others are ahead today: Postgres MCP Pro does health checks and more index tuning than Gulliver's index candidates; a real read-only database
+Where others are ahead today: Postgres MCP Pro does more index tuning than Gulliver's index candidates; a real read-only database
 user (as Supabase uses) is a stronger guarantee than any parser; SQLFluff checks style and many more dialects;
-Recce and Datafold diff two real builds and Datafold follows lineage into BI tools; DBHub's tool schema is much
-smaller. Gulliver has no Databricks or ClickHouse engine yet, and BigQuery and Snowflake have only been tested
-against fakes.
+Recce and Datafold diff two real builds and Datafold follows lineage into BI tools; DBHub speaks MySQL, SQL Server and
+Oracle. Gulliver has no Databricks engine yet, and BigQuery and Snowflake have only been tested against fakes.
 
 What Gulliver does **not** do: run your pipelines, replace dbt, or give you a hosted service.
 
@@ -1048,9 +1067,12 @@ gulliver spend [--by agent|day|table|session|task|connection|kind] [--days 7] [-
 gulliver audit verify [--head HASH]   check the hash chain over ledger, receipts and approvals
 gulliver report [--days 30] [--format markdown|html] [-o FILE]   cost report: spend, forecast, accuracy, savings
 gulliver prune [--older-than 30d] [--keep-last N] [--dry-run]   clean up old receipts and expired approvals; keep-last must be at least 0
-gulliver tools --format mcp|openai|gemini [--toolset core|pipeline|all|NAMES]
-gulliver mcp [--http] [--host HOST] [--port N] [--allowed-host NAME] [--toolset core|pipeline|all|NAMES]   start the MCP server
+gulliver discover [--write] [--test]   find the databases this project uses; --write makes a gulliver.toml without passwords
+gulliver setup [AGENT...] [--all] [--dry-run] [--force]   add the MCP server to your agents
+gulliver tools --format mcp|openai|gemini [--toolset lean|core|pipeline|all|NAMES]
+gulliver mcp [--http] [--host HOST] [--port N] [--allowed-host NAME] [--toolset lean|core|pipeline|all|NAMES]   start the MCP server
 gulliver explain SQL [--analyze] [--no-indexes]   the plan as findings (GX001-GX005) and index candidates; --analyze only inside the gate
+gulliver health [--checks a,b] [--limit 25]   what is wrong in a Postgres database (GH001-GH014), with fixes for the human
 gulliver profile TARGET [--where W] [--columns a,b] [--top-k 5] [--bins 10] [--max-columns 30]   column profile in one gated scan
 gulliver query [NAME] [-p NAME=VALUE]... [--params-json JSON] [--max-rows N] [--limit 20] [--offset 0]   named queries from gulliver.toml
 gulliver verify-answer SQL [--grain a,b] [--total COL --expect N | --against SQL] [--tolerance 0] [--max-checks 8]   traps in an answer, measured (GA001-GA008)

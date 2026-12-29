@@ -85,7 +85,7 @@ def resolve_toolset(spec: str | None, available: list[str]) -> list[str]:
         elif part in available:
             keep.add(part)
         else:
-            raise ValueError(f"Unknown toolset or tool '{part}'. Use all, core, pipeline or tool names "
+            raise ValueError(f"Unknown toolset or tool '{part}'. Use lean, all, core, pipeline or tool names "
                              f"({', '.join(sorted(available))}).")
     return [name for name in available if name in keep]
 

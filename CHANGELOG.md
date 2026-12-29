@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The MCP server lists six tools by default (`--toolset lean`, 4.5 KB of schema) instead of all of them (51.3 KB in 0.7.1). `gulliver_more` lists, explains and calls every other tool, and calling a hidden tool by its own name still works. `--toolset all` brings the full list back.
+- Shorter tool schemas in every tool set: all tools together went from 51.3 KB to 44.1 KB, with one tool more.
+
+### Added
+- `gulliver setup` adds the MCP server to Claude Code, Claude Desktop, Codex, GitHub Copilot CLI, Cursor, Gemini CLI, Kiro, VS Code and Windsurf, and prints the text for opencode and Zed. It keeps what is in the file, makes a backup and never writes a password.
+- `gulliver discover` finds the databases a project uses (environment, `.env`, dbt `profiles.yml`, DuckDB files), and `--write` makes a `gulliver.toml` for them.
+- `gulliver health` and the MCP tool `gulliver_health`: 14 checks of a Postgres database (GH001-GH014), each with a fix for the human. It reads catalogs only.
+- `gulliver_inspect` on one table shows its primary key, foreign keys and the tables that point at it (DuckDB and Postgres), and `likely_joins` found by column names where no key is declared.
+- When the engine does not know a table or column, `gulliver_preflight` answers with `did_you_mean` and the names that do exist.
+- Without any database configured, `gulliver_status` and `gulliver_inspect` say so and what to do, instead of showing an empty database.
+
 ## 0.7.1 - 2026-12-27
 
 ### Fixed

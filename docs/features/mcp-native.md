@@ -10,7 +10,7 @@ load fewer tool schemas.
   auto-approve limit to avoid it, which is the opposite of what the limit is for.
 - Clients that never read AGENTS.md do not know the loop (inspect, preflight, rehearse, run, receipt).
 - Agents call `gulliver_inspect` again and again for the same context.
-- All 22 tool schemas take about 51.3 KB of the agent's context, even when the task only needs the query loop.
+- All 23 tool schemas take about 44.1 KB of the agent's context, even when the task only needs the query loop.
 - A rehearsal on a slow warehouse looks like a hung call.
 
 ## Approval in the MCP client (elicitation), opt-in
@@ -125,7 +125,21 @@ with a message like `1% sample: 4,021 rows in 0.03s`) when the client asks for p
 
 ## Smaller tool sets
 
+By default the server lists six tools in 4.5 KB: `gulliver_inspect`, `gulliver_preflight`, `gulliver_rehearse`,
+`gulliver_run`, `gulliver_verify_answer` and `gulliver_more`. The last one is the door to the rest:
+
+| Call | Answer |
+|---|---|
+| `gulliver_more()` | every other tool with one line on when to use it |
+| `gulliver_more(tool="diff")` | when to use it and the schema of its arguments |
+| `gulliver_more(tool="diff", arguments={...})` | the result of the tool itself |
+
+It refuses the tools that are listed on their own, so a client that asks the human before `gulliver_run` keeps doing
+that. Calling a hidden tool by its own name works too. Results in this set are also shorter: they leave out what the
+agent just sent (the SQL) and empty fields; rows and receipts are complete.
+
 ```bash
+gulliver-mcp --toolset all                   # every tool listed, as before
 gulliver-mcp --toolset core                  # status, inspect, lint, fix, preflight, rehearse, run, receipt
 gulliver-mcp --toolset pipeline              # status, inspect, receipt + impact, drift, diff, translate, incremental, check, top, review, migration_lint, test
 gulliver-mcp --toolset core,gulliver_check   # mix sets and tool names
@@ -133,9 +147,9 @@ gulliver mcp --toolset core                  # same through the main CLI
 gulliver tools --format openai --toolset core
 ```
 
-Sizes measured with mcp 2.3.0 (`tools/list` JSON, with the output schemas): all 22 tools 51.3 KB, `core`
-(8 tools) 15.3 KB, `pipeline` (13 tools) 31.4 KB. Input schemas only (`gulliver tools`): 42.5 KB, 12.0 KB and
-26.3 KB. `gulliver_explain`, `gulliver_profile`, `gulliver_query` and `gulliver_verify_answer` are in `all` only: add them by name
+Sizes measured with mcp 2.4.1 (`tools/list` JSON, with the output schemas): all 23 tools 44.1 KB, `core`
+(8 tools) 13.4 KB, `pipeline` (13 tools) 25.6 KB, `lean` (6 tools) 4.5 KB. Input schemas only (`gulliver tools`):
+36.9 KB, 10.7 KB, 21.8 KB and 4.1 KB. `gulliver_explain`, `gulliver_health`, `gulliver_profile`, `gulliver_query` and `gulliver_verify_answer` are in `all` only: add them by name
 (`--toolset core,gulliver_profile`).
 
 ## Typed output

@@ -29,6 +29,7 @@ real table (DuckDB, BigQuery, Snowflake, Postgres or ClickHouse), especially whe
 | `gulliver_fix` with `verify: true` | `gulliver fix "SQL" --verify --json` | test each rewrite on generated edge-case data; read `changes[].verified_on_generated_data` and `counterexample`; a `dropped` change is a Gulliver bug |
 | `gulliver_status` (see `caller`) | `gulliver spend --by agent\|day\|table` | see your own spend and limits; humans get spend per agent, day or table |
 | `gulliver_explain` | `gulliver explain "SQL" [--analyze] --json` | read the query plan as findings (GX001-GX005) and get index candidates; `--analyze` executes the query and only runs inside the budget gate |
+| `gulliver_health` | `gulliver health [--checks a,b] --json` | find what is wrong in a Postgres database (GH001-GH014: indexes, dead rows, sequences, transactions, replication); show the human each `fix`, Gulliver never runs it |
 | `gulliver_profile` | `gulliver profile table [--where ...] --json` | see what columns hold (nulls, distinct, min/max, top values, histogram) in one budget-checked scan |
 | `gulliver_query` | `gulliver query [NAME -p k=v] --json` | list or run the named, parameterized queries a human defined in `gulliver.toml` |
 | `gulliver_verify_answer` | `gulliver verify-answer "SQL" [--grain a,b] [--total COL --against SQL] --json` | before presenting a number: measure joins that repeat or leave out rows, NOT IN with NULLs, the grain and a reconciled total (GA001-GA008; `fail` = do not present it, apply each `fix`, show the `evidence` lines) |

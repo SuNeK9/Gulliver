@@ -176,3 +176,56 @@ def test_nothing_to_cancel(pg):
     with core._engine(pg, None) as (_, engine):
         assert engine.interrupt() == "nothing_running"
         assert engine.execute("select 1 as x", 1).preview == [{"x": 1}]     # and the connection still works
+
+
+HEALTH = """
+DROP SCHEMA IF EXISTS gv_h CASCADE; CREATE SCHEMA gv_h;
+CREATE TABLE gv_h.customers (id int PRIMARY KEY, name text);
+CREATE TABLE gv_h.orders (id serial PRIMARY KEY, customer_id int REFERENCES gv_h.customers (id), total numeric);
+INSERT INTO gv_h.customers SELECT i, 'c' FROM generate_series(1, 100) i;
+INSERT INTO gv_h.orders (customer_id, total) SELECT 1 + i % 100, i FROM generate_series(1, 2000) i;
+CREATE INDEX orders_total ON gv_h.orders (total);
+CREATE INDEX orders_total_customer ON gv_h.orders (total, customer_id);
+ALTER TABLE gv_h.orders ADD CONSTRAINT positive CHECK (total > 5) NOT VALID;
+SELECT setval('gv_h.orders_id_seq', 2100000000);
+ANALYZE gv_h.customers; ANALYZE gv_h.orders;
+"""
+
+
+def test_health_every_check_runs_and_finds(pg):
+    import psycopg
+
+    from gulliver import health
+
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        conn.execute(HEALTH)
+    try:
+        res = health.health(pg, limit=200)
+        assert "not_checked" not in res and set(res["checked"]) == set(health.CHECKS)
+        mine = {(f["rule"], f["object"]) for f in res["findings"] if "gv_h" in f["object"]}
+        assert mine == {("GH002", "gv_h.orders_total"), ("GH004", "gv_h.orders.orders_customer_id_fkey"),
+                        ("GH010", "gv_h.orders_id_seq"), ("GH013", "gv_h.orders.positive")}
+        assert res["status"] == "fail"      # the sequence is at 98% of its integer column
+    finally:
+        with psycopg.connect(DSN, autocommit=True) as conn:
+            conn.execute("DROP SCHEMA gv_h CASCADE")
+
+
+def test_inspect_shows_keys(pg):
+    import psycopg
+
+    from gulliver import core
+
+    with psycopg.connect(DSN, autocommit=True) as conn:
+        conn.execute(HEALTH)
+    try:
+        table = core.inspect(pg, table="gv_h.orders")["table"]
+        assert table["primary_key"] == ["id"]
+        assert table["foreign_keys"][0]["columns"] == ["customer_id"]
+        assert "customers" in table["foreign_keys"][0]["references"]
+        assert core.inspect(pg, table="gv_h.customers")["table"]["referenced_by"]
+        res = core.preflight(pg, "select totl from gv_h.orders")
+        assert res["status"] == "error" and "total" in str(res["did_you_mean"])
+    finally:
+        with psycopg.connect(DSN, autocommit=True) as conn:
+            conn.execute("DROP SCHEMA gv_h CASCADE")

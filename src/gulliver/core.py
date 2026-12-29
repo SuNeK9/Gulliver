@@ -17,6 +17,7 @@ from .config import ConfigError, Connection, Settings
 from .engines import Engine, EngineError, TableInfo, dialect_for, get_engine
 from .extrapolate import BANDS, Fit, fit_output_rows, fit_power_law, overall_confidence
 from .lint import Finding, _has_aggregation, _outer_select, lint, summarize
+from .relations import add_joins, suggest
 from .sampling import sample_query, sampling_tree
 from .security import policy_for
 from .shape import output_shape
@@ -136,7 +137,19 @@ def status(settings: Settings, connection: str | None = None) -> dict[str, Any]:
     }
     if settings.checks:
         res["checks"] = list(settings.checks.keys())
+    if _nothing_configured(settings):
+        res["next_step"] = NOT_CONFIGURED
     return res
+
+
+NOT_CONFIGURED = ("No database is configured, so this is an empty in-memory DuckDB. Ask the human to run `gulliver "
+                  "discover --write` in the project (it finds databases and writes gulliver.toml), or to start the "
+                  "server with --dsn.")
+
+
+def _nothing_configured(settings: Settings) -> bool:
+    conns = list(settings.connections.values())
+    return len(conns) == 1 and conns[0].name == "default" and conns[0].params == {"path": ":memory:"}
 
 
 # -- inspect ---------------------------------------------------------------------------
@@ -154,13 +167,15 @@ def inspect(settings: Settings, connection: str | None = None, table: str | None
                                   connection=conn.name)
                 table_dict = info.as_dict(with_columns=True)
                 guard.tag_columns(settings, conn, table_dict)
+                add_joins(engine, info, table_dict)
                 return {"status": "ok", "connection": conn.name, "engine": conn.engine,
                         "table": table_dict,
                         "next_step": "Write your SQL using only the columns you need, then call gulliver_preflight."}
             tables = engine.list_tables(limit=limit)
             return {"status": "ok", "connection": conn.name, "engine": conn.engine,
                     "tables": [t.as_dict() for t in tables],
-                    "next_step": "Inspect one table for its columns, or call gulliver_preflight with your SQL."}
+                    "next_step": NOT_CONFIGURED if not tables and _nothing_configured(settings) else
+                    "Inspect one table for its columns, or call gulliver_preflight with your SQL."}
     except (EngineError, ConfigError) as exc:
         return _error(str(exc))
 
@@ -269,10 +284,12 @@ def _preflight_core(settings: Settings, sql: str, connection: str | None) -> dic
         try:
             estimate = engine.estimate(select_sql)
         except EngineError as exc:
+            hints = suggest(engine, statement.select, statement.tables, infos, str(exc))
             base.update(status="error", error=str(exc), lint=[f.as_dict() for f in findings],
-                        tables=[t.as_dict() for t in infos.values()],
-                        next_step="The engine rejected the SQL. Fix it (check table and column names with "
-                                  "gulliver_inspect) and preflight again.")
+                        tables=[t.as_dict() for t in infos.values()], **hints,
+                        next_step="The engine rejected the SQL. " + (
+                            "Use a name from did_you_mean, then preflight again." if hints.get("did_you_mean") else
+                            "Fix it (check table and column names with gulliver_inspect) and preflight again."))
             return base
         spent = store.spent_today()["usd"]
         gate = _gate(settings, engine, estimate, findings, spent)

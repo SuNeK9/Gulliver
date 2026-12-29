@@ -38,6 +38,9 @@ def render_markdown(rec: dict[str, Any]) -> str:
     ]
     if rec.get("error"):
         lines += [f"**Error:** {rec['error']}", ""]
+    for hint in rec.get("did_you_mean") or []:
+        lines += [f"- `{hint['unknown']}` does not exist." + (
+            " Did you mean " + ", ".join(f"`{u}`" for u in hint["use"]) + "?" if hint.get("use") else ""), ""]
 
     est = rec.get("estimate")
     if est:

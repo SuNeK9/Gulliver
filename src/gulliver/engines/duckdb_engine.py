@@ -138,7 +138,31 @@ class DuckDBEngine(Engine):
             return self._view_info(ref, catalog, schema, name)
         info = self._table_from_row(*row)
         info.name = ref
+        self._add_keys(info, str(row[0]), str(row[1]), str(row[2]))
         return info
+
+    def _add_keys(self, info: TableInfo, database: str, schema: str, table: str) -> None:
+        try:
+            rows = self.con.execute(
+                "SELECT table_name, constraint_type, constraint_column_names, referenced_table, "
+                "referenced_column_names FROM duckdb_constraints() WHERE database_name = ? AND schema_name = ? "
+                "AND constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY')", [database, schema]).fetchall()
+        except Exception:   # older DuckDB versions do not say what a foreign key references
+            return
+        for owner, kind, columns, target, target_columns in rows:
+            if owner == table and kind == "PRIMARY KEY":
+                info.primary_key = list(columns)
+            elif owner == table:
+                info.foreign_keys.append({"columns": list(columns),
+                                          "references": f"{target}({', '.join(target_columns or [])})"})
+            elif kind == "FOREIGN KEY" and target == table:
+                info.referenced_by.append(f"{owner}({', '.join(columns)})")
+
+    def column_catalog(self, limit: int = 500) -> dict[str, list[str]] | None:
+        rows = self.con.execute(
+            "SELECT schema_name, table_name, list(column_name ORDER BY column_index) FROM duckdb_columns() "
+            "WHERE NOT internal GROUP BY ALL ORDER BY ALL LIMIT ?", [int(limit)]).fetchall()
+        return {t if s == "main" else f"{s}.{t}": list(cols) for s, t, cols in rows}
 
     def _view_info(self, ref: str, catalog: str | None, schema: str | None, name: str) -> TableInfo | None:
         query = ("SELECT database_name, schema_name, view_name FROM duckdb_views() "
