@@ -10,8 +10,9 @@ gulliver setup --all         # add the MCP server to each of them
 ## `gulliver discover`
 
 Looks in four places: environment variables (`DATABASE_URL`, `PGHOST`, `SNOWFLAKE_ACCOUNT`, `BIGQUERY_PROJECT`,
-`CLICKHOUSE_HOST`, ...), a `.env` file in the current folder, dbt's `profiles.yml` (in the project, in
-`DBT_PROFILES_DIR` or in `~/.dbt`), and DuckDB files up to three folders deep.
+`CLICKHOUSE_HOST`, `SQLITE_PATH`, ...), a `.env` file in the current folder, dbt's `profiles.yml` (in the project, in
+`DBT_PROFILES_DIR` or in `~/.dbt`), and DuckDB and SQLite files up to
+three folders deep (recognised by their content, not their name).
 
 - Passwords are never printed and never written. The result names the environment variable to set instead, such as
   `PGPASSWORD`.

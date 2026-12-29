@@ -18,6 +18,10 @@ path = "warehouse.duckdb"
 # injection = "warn"                      # allow | warn | redact
 # categories = { ssn = "deny", email = "hash" }
 
+# [connections.app]                       # an application database; opened read-only
+# engine = "sqlite"
+# path = "app.db"
+
 [connections.bq]
 dsn = "bigquery://my-gcp-project?location=EU"   # auth: gcloud auth application-default login
 dataset = "analytics"                           # used by `inspect` without a table

@@ -1,7 +1,7 @@
 # Gulliver for agents
 
 Gulliver checks SQL before it touches big data. Use it whenever you are about to run SQL you wrote against a
-real table (DuckDB, BigQuery, Snowflake, Postgres or ClickHouse), especially when you do not know how big the tables are.
+real table (DuckDB, SQLite, BigQuery, Snowflake, Postgres or ClickHouse), especially when you do not know how big the tables are.
 
 ## Tools (MCP) and the matching CLI commands
 

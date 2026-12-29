@@ -6,7 +6,7 @@ Thanks for helping. Small fixes and big ideas are both welcome.
 
 - Report a bug or ask a question with the issue forms.
 - Pick an issue labeled `good first issue`.
-- Add a scale lint rule, an auto-fix, or an engine (ClickHouse, Databricks, ...).
+- Add a scale lint rule, an auto-fix, or an engine (MySQL, Databricks, ...).
 - Improve the docs or add an example from a real pipeline.
 
 ## Set up

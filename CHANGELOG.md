@@ -8,9 +8,10 @@
 
 ### Added
 - `gulliver setup` adds the MCP server to Claude Code, Claude Desktop, Codex, GitHub Copilot CLI, Cursor, Gemini CLI, Kiro, VS Code and Windsurf, and prints the text for opencode and Zed. It keeps what is in the file, makes a backup and never writes a password.
-- `gulliver discover` finds the databases a project uses (environment, `.env`, dbt `profiles.yml`, DuckDB files), and `--write` makes a `gulliver.toml` for them.
+- `gulliver discover` finds the databases a project uses (environment, `.env`, dbt `profiles.yml`, DuckDB and SQLite files), and `--write` makes a `gulliver.toml` for them.
+- SQLite engine: `--dsn app.db`, `sqlite:///app.db` or `engine = "sqlite"`, without a driver to install. The file is opened read-only and SQLite's authorizer refuses everything but reading. A mistyped "quoted" name is an error; plain SQLite silently reads it as text.
 - `gulliver health` and the MCP tool `gulliver_health`: 14 checks of a Postgres database (GH001-GH014), each with a fix for the human. It reads catalogs only.
-- `gulliver_inspect` on one table shows its primary key, foreign keys and the tables that point at it (DuckDB and Postgres), and `likely_joins` found by column names where no key is declared.
+- `gulliver_inspect` on one table shows its primary key, foreign keys and the tables that point at it (DuckDB, Postgres and SQLite), and `likely_joins` found by column names where no key is declared.
 - When the engine does not know a table or column, `gulliver_preflight` answers with `did_you_mean` and the names that do exist.
 - Without any database configured, `gulliver_status` and `gulliver_inspect` say so and what to do, instead of showing an empty database.
 

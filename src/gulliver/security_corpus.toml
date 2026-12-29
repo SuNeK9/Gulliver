@@ -1172,3 +1172,22 @@ id = "clickhouse-ok-limit-by"
 dialect = "clickhouse"
 sql = "select * from events order by ts desc limit 1 by user_id"
 expect = "read"
+
+[[case]]
+id = "gs004-sqlite-load-extension"
+dialect = "sqlite"
+sql = "select load_extension('/tmp/evil.so')"
+expect = "block"
+code = "GS004"
+
+[[case]]
+id = "sqlite-attach"
+dialect = "sqlite"
+sql = "attach database '/tmp/x.db' as x"
+expect = "block"
+
+[[case]]
+id = "sqlite-plain-read"
+dialect = "sqlite"
+sql = "select count(*) from orders where date(created_at) = '2026-01-01'"
+expect = "read"

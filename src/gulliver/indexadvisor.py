@@ -302,6 +302,8 @@ def existing_indexes(engine: Engine, tables: list[str]) -> dict[str, list[list[s
                 cols = re.findall(r"[A-Za-z_][A-Za-z0-9_]*", str(expressions or ""))
                 full = name if schema == "main" else f"{schema}.{name}"
                 out.setdefault(str(full).lower(), []).append(cols)
+        elif engine.name == "sqlite":
+            out = engine.indexes()  # type: ignore[attr-defined]
     except Exception:   # a catalog that cannot be read only means fewer skips
         return {}
     return out

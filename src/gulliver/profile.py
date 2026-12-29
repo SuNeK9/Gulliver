@@ -24,7 +24,7 @@ MAX_COLUMNS = 30          # columns profiled per call (the rest are listed in co
 MAX_TOP_K = 20
 MAX_BINS = 50
 _FLOAT_TYPE = {"duckdb": "DOUBLE", "postgres": "DOUBLE PRECISION", "bigquery": "FLOAT64", "snowflake": "DOUBLE",
-               "clickhouse": "Float64"}
+               "clickhouse": "Float64", "sqlite": "REAL"}
 _NUMERIC = ("TINYINT", "SMALLINT", "INTEGER", "INT", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER",
             "UBIGINT", "UHUGEINT", "UINT", "DECIMAL", "NUMERIC", "DOUBLE", "FLOAT", "REAL", "NUMBER")
 _OPAQUE = ("STRUCT", "MAP", "LIST", "ARRAY", "JSON", "BLOB", "BYTEA", "BYTES", "VARIANT", "OBJECT", "UNION",

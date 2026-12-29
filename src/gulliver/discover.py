@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
-from .config import ConfigError, Connection, connection_from_dsn, load_settings
+from .config import ConfigError, Connection, connection_from_dsn, is_sqlite_file, load_settings
 
 _DSN_VARS = ("DATABASE_URL", "POSTGRES_URL", "POSTGRES_DSN", "PG_URL", "PG_DSN", "CLICKHOUSE_URL", "DUCKDB_PATH",
              "SQLITE_PATH")
@@ -177,11 +177,12 @@ def _from_dbt(path: Path, env: Mapping[str, str]) -> Iterator[Found]:
                                           f"{quote(database or '', safe='')}"}
                 if get("password", "pass"):
                     found["set_env"] = "PGPASSWORD"
-            elif engine == "duckdb":
+            elif engine in ("duckdb", "sqlite"):
                 file = get("path")
                 if not file or file == ":memory:" or "://" in file or file.startswith("md:"):
                     continue
                 # dbt resolves a relative path from the project, which is where discover runs
+                found["engine"] = "sqlite" if is_sqlite_file(file) else "duckdb"
                 found["params"] = {"path": os.path.abspath(os.path.expanduser(file))}
             elif engine == "bigquery":
                 params = {"project": get("project", "database"), "dataset": get("dataset", "schema"),
@@ -208,7 +209,7 @@ def sniff(path: Path) -> str | None:
             head = fh.read(16)
     except OSError:
         return None
-    if head.startswith(b"SQLite format 3\x00"):
+    if is_sqlite_file(path):
         return "sqlite"
     return "duckdb" if head[8:12] == b"DUCK" else None
 

@@ -524,6 +524,9 @@ def incremental(settings: Settings | None, sql: str, connection: str | None = No
             dialect = dialect_for(settings.connection(connection).engine)
         except ConfigError as exc:
             return _error(str(exc))
+    if dialect == "sqlite":
+        return _error("gulliver_incremental does not write SQLite SQL.",
+                      "Models that are rebuilt every run belong in a warehouse; DuckDB can read this SQLite data.")
     if dialect == "clickhouse":
         return _error("gulliver_incremental does not write ClickHouse SQL yet.",
                       "Use an incremental materialized view or insert per partition by hand, then compare the old and "

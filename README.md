@@ -32,10 +32,10 @@ An open-source MCP server and CLI that gives AI agents a dress rehearsal for SQL
   <a href="#roadmap">Roadmap</a>
 </p>
 
-<p align="center">Works with <b>Claude Code</b>, <b>Codex</b>, <b>Cursor</b>, <b>Gemini CLI</b>, Claude Desktop, VS Code, Windsurf and any MCP client, on <b>DuckDB</b>, <b>Postgres</b>, <b>BigQuery</b> and <b>Snowflake</b>.</p>
+<p align="center">Works with <b>Claude Code</b>, <b>Codex</b>, <b>Cursor</b>, <b>Gemini CLI</b>, Claude Desktop, VS Code, Windsurf and any MCP client, on <b>DuckDB</b>, <b>Postgres</b>, <b>SQLite</b>, <b>ClickHouse</b>, <b>BigQuery</b> and <b>Snowflake</b>.</p>
 
 > **Coming in 0.8.0 (on `main`, not on PyPI yet):** a tool list that costs an agent 4.5 KB instead of 51.3 KB, with every tool still
-> in reach, `gulliver setup` to add Gulliver to every agent you use, `gulliver discover` to find your databases,
+> in reach, `gulliver setup` to add Gulliver to every agent you use, `gulliver discover` to find your databases, a SQLite engine,
 > `gulliver health` for Postgres (GH001-GH014), keys and likely joins in `inspect`, and "did you mean" for a wrong
 > table or column name. See the [changelog](https://github.com/laaielichter/Gulliver/blob/main/CHANGELOG.md).
 >
@@ -200,7 +200,7 @@ Point it at a database with `--dsn`, or at a [`gulliver.toml`](#configuration) w
 
 ```bash
 pip install gulliver-mcp
-gulliver discover --write    # finds your databases (environment, .env, dbt profiles, DuckDB files), writes gulliver.toml
+gulliver discover --write    # finds your databases (environment, .env, dbt profiles, DuckDB and SQLite files), writes gulliver.toml
 gulliver setup --all         # adds the server to each agent on this machine
 ```
 
@@ -317,7 +317,7 @@ measured in this repository. Open an issue if something here is wrong or out of 
 | Loop and runaway detection | ✓ | – | – | – | – | – | – |
 | Index tuning, health checks | index candidates from the plan and the query history, tested as hypothetical indexes with hypopg on Postgres; 14 Postgres health checks (GH001-GH014) | – | ✓ | Postgres observability tools | opt-in health check | – | – |
 | Lineage, data diff, drift, incremental, quality checks | ✓ | – | – | – | – | – | lineage and many more tools |
-| Engines | DuckDB, Postgres (tested in CI); ClickHouse (beta, tested in CI); BigQuery, Snowflake (beta, tested with fakes) | BigQuery, Snowflake, Databricks | Postgres | many | Postgres, MySQL, MariaDB, SQL Server, Oracle, SQLite | Supabase Postgres | about 10 warehouses |
+| Engines | DuckDB, Postgres, SQLite (tested in CI); ClickHouse (beta, tested in CI); BigQuery, Snowflake (beta, tested with fakes) | BigQuery, Snowflake, Databricks | Postgres | many | Postgres, MySQL, MariaDB, SQL Server, Oracle, SQLite | Supabase Postgres | about 10 warehouses |
 | Tool schema in the agent's context | 6 tools, 4.5 KB by default, the rest through `gulliver_more` (all: 44.1 KB) | 4 tools | 9 tools | ≈19k tokens for 28 tools (measured by DBHub) | ≈1.4k tokens (its own claim) | ≈19k tokens (measured by DBHub) | 100+ tools |
 | Open source | ✓ MIT | ✓ MIT | ✓ MIT | ✓ | ✓ | ✓ | ✓ MIT |
 
@@ -368,9 +368,10 @@ What Gulliver does **not** do: run your pipelines, replace dbt, or give you a ho
 | BigQuery | dry run: bytes, labeled `exact` or, on clustered tables, `upper_bound` | `TABLESAMPLE SYSTEM` | on-demand $/TiB, plus a hard `maximum_bytes_billed` cap | beta, tested with fakes |
 | Snowflake | `EXPLAIN USING JSON`: bytes and partitions (upper bound) | `SAMPLE SYSTEM ... SEED` | warehouse credits x runtime | beta, tested with fakes |
 | ClickHouse | `EXPLAIN ESTIMATE` after partition and primary-key pruning x column sizes (heuristic) | hash of the row position, per row or per 8,192-row block, seeded | free, or `usd_per_hour` x runtime (Cloud) | beta, tested in CI against a live ClickHouse 25.8; no rewrites or `incremental` yet |
+| SQLite | `EXPLAIN QUERY PLAN` x row counts (heuristic) | hash of the row number, seeded | free (time is the budget) | tested in CI; no rewrites, `explain` or `incremental` |
 | PostgreSQL | `EXPLAIN (FORMAT JSON)` (heuristic), partition-aware sizes | `TABLESAMPLE ... REPEATABLE` | self-hosted (time and bytes are the budget) | tested in CI against a live Postgres 16 |
 
-Install the drivers you need: `pip install "gulliver-mcp[bigquery]"`, `[snowflake]`, `[postgres]`, `[clickhouse]` or `[all]`.
+DuckDB and SQLite need nothing extra. Install the drivers you need for the others: `pip install "gulliver-mcp[bigquery]"`, `[snowflake]`, `[postgres]`, `[clickhouse]` or `[all]`.
 Every estimate says how much to trust it: `exact`, `upper_bound`, `lower_bound`, `heuristic` or `unknown`. A
 heuristic is never called exact. For BigQuery the label is the one BigQuery puts in the dry run itself
 (`totalBytesProcessedAccuracy`); when it is missing, Gulliver says `exact` only after checking that every table is
@@ -439,9 +440,10 @@ Credentials never go in the config: Gulliver uses each engine's own environment 
   [GS001-GS004](#scale-lint-rules), anywhere in the statement.
 - **DuckDB is sandboxed in the engine.** Every DuckDB connection runs with `allowed_directories` set to the
   database folder and the current folder (or `allowed_paths`), external access off, extension auto-loading off
-  and the configuration locked, so the agent cannot `SET` it back. For Postgres, BigQuery and Snowflake the
+  and the configuration locked, so the agent cannot `SET` it back. SQLite files are opened read-only, and SQLite's own
+  authorizer refuses `ATTACH`, `PRAGMA` and writes. For Postgres, BigQuery and Snowflake the
   parser is Gulliver's only check, so also use a [read-only role](#a-read-only-postgres-role).
-  `gulliver selftest security` runs the bypass test set that ships with Gulliver (171 cases) and checks the
+  `gulliver selftest security` runs the bypass test set that ships with Gulliver (174 cases) and checks the
   sandbox live.
 - **Writes need two keys.** `CREATE TABLE ... AS SELECT` and `INSERT ... SELECT` run only when the call says
   `allow_write` **and** a human set `allow_write = true` on that connection. Rehearsals never write.
@@ -1135,7 +1137,7 @@ and a human-set `allow_write = true` on the connection, and the agent cannot app
 **How is this different from `EXPLAIN` or a BigQuery dry run?**
 Gulliver uses those for the preflight. On top of that it rehearses on samples to show how runtime and output rows
 grow, rewrites slow SQL with a stated guarantee, enforces a budget, and writes a receipt, in one JSON format across
-five engines.
+six engines.
 
 **Is the read-only gate enough on its own?**
 On DuckDB the engine sandbox does not depend on function names, so a file outside the allowed folders is refused
