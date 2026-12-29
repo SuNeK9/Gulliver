@@ -239,3 +239,13 @@ def test_loop_guard_sees_new_data(tmp_path, state):
         assert eng.data_version(["t"]) != before
         assert eng.data_version(["nope"]) is None
     con.close()
+
+
+def test_json_each_works_and_the_schema_table_stays_closed(shop):
+    """Older SQLite versions report the first use of a table-valued function as an UPDATE of sqlite_master."""
+    assert core.run(shop, "select value from json_each('[1,2,3]')")["preview"][-1]["value"] == 3
+    with SQLiteEngine(shop.connection()) as engine:
+        engine.table_info("orders")
+        for sql in ("update sqlite_master set sql = ''", "select * from pragma_table_list"):
+            with pytest.raises(sqlite3.Error):
+                engine.con.execute(sql)

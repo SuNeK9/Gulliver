@@ -57,6 +57,11 @@ class SQLiteEngine(Engine):
         self._add_functions()
         if read_only:
             self.con.execute("PRAGMA query_only = 1")
+        for name in ("json_each", "json_tree"):   # see _authorize: in 3.40 and older the first use counts as a write
+            try:
+                self.con.execute(f"SELECT 1 FROM {name}('[]')").fetchone()
+            except sqlite3.Error:                 # built without JSON
+                pass
         self._own = threading.local()     # set while Gulliver reads the schema itself
         self.con.set_authorizer(self._authorize)
         self._cache: dict[str, TableInfo] = {}
@@ -81,9 +86,11 @@ class SQLiteEngine(Engine):
             return sqlite3.SQLITE_OK
         if action == _FUNCTION:
             return sqlite3.SQLITE_DENY if str(second).lower() in _REFUSED else sqlite3.SQLITE_OK
+        own = getattr(self._own, "on", False)
         if action == _PRAGMA:
-            own = getattr(self._own, "on", False) and str(first).lower() in _PRAGMAS
-            return sqlite3.SQLITE_OK if own else sqlite3.SQLITE_DENY
+            return sqlite3.SQLITE_OK if own and str(first).lower() in _PRAGMAS else sqlite3.SQLITE_DENY
+        if action == _UPDATE and own and str(first).lower() == "sqlite_master":
+            return sqlite3.SQLITE_OK      # older SQLite asks this when it declares a pragma_ table; nothing is written
         if not self.read_only and action in (_INSERT, _UPDATE, _CREATE_TABLE):
             return sqlite3.SQLITE_OK
         return sqlite3.SQLITE_DENY
