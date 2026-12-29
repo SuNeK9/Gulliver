@@ -62,6 +62,7 @@ class Finding:
 
 AGG_TYPES = (exp.AggFunc,)
 COMPARISONS = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between, exp.In, exp.Like, exp.ILike)
+JOIN_EQUALITIES = (exp.EQ, exp.NullSafeEQ)
 
 
 def _outer_select(tree: exp.Expression) -> exp.Select | None:
@@ -169,11 +170,11 @@ def _where_links_table(where: exp.Where, alias: str) -> bool:
     """True when WHERE has an equality that may join this comma-joined table to another table.
 
     It needs two different columns. When one of them is unqualified it counts as a possible link, because offline
-    lint cannot know which table it belongs to. Equalities inside a nested SELECT do not join the outer
-    tables, even when they mention one of their aliases.
+    lint cannot know which table it belongs to. Null-safe equality (`IS NOT DISTINCT FROM`) counts like `=`.
+    Equalities inside a nested SELECT do not join the outer tables, even when they mention one of their aliases.
     """
     root = where.this
-    for eq in root.find_all(exp.EQ):
+    for eq in root.find_all(*JOIN_EQUALITIES):
         if not _in_outer_where(eq, root):
             continue
         columns = {(col.table.lower(), col.name.lower()) for col in eq.find_all(exp.Column)
@@ -198,7 +199,7 @@ def _on_link(on: exp.Expression) -> str:
     """
     if next(on.find_all(exp.Column), None) is None:
         return "constant"
-    equalities = list(on.find_all(exp.EQ))
+    equalities = list(on.find_all(*JOIN_EQUALITIES))
     if not equalities:
         return "ok"  # no equality at all: GV008 handles it
     for eq in equalities:
@@ -628,7 +629,7 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                         "combination, write CROSS JOIN.",
                         join)
                     continue
-                has_eq = any(True for _ in on.find_all(exp.EQ))
+                has_eq = any(True for _ in on.find_all(*JOIN_EQUALITIES))
                 top_or = isinstance(on, exp.Or)
                 if not has_eq or top_or:
                     add("GV008", "warn",

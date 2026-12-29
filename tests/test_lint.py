@@ -84,14 +84,34 @@ def test_comma_join_with_where_key_is_info():
     assert rules("select e.id from events e, users u where e.user_id = u.user_id limit 5")["GV003"] == "info"
 
 
+@pytest.mark.parametrize("dialect", ["duckdb", "postgres", "snowflake"])
+def test_comma_join_with_null_safe_where_key_is_info(dialect):
+    sql = "select e.id from events e, users u where e.user_id is not distinct from u.user_id limit 5"
+    assert rules(sql, dialect)["GV003"] == "info"
+
+
+@pytest.mark.parametrize("dialect", ["duckdb", "postgres", "bigquery", "snowflake", "clickhouse"])
+def test_comma_join_null_safe_where_key_matches_plain_equality(dialect):
+    equality = rules("select e.id from events e, users u where e.user_id = u.user_id limit 5", dialect)
+    null_safe = rules(
+        "select e.id from events e, users u where e.user_id is not distinct from u.user_id limit 5",
+        dialect,
+    )
+    assert null_safe == equality
+
+
 @pytest.mark.parametrize("condition", [
     "u.id = u.id",
     "u.x = u.y",
+    "u.id is not distinct from u.id",
+    "u.x is not distinct from u.y",
     "u.id = u.id and 1=1",
     "id = 1",
     "id = id",
     "u.id = 1 and id = 1",
+    "e.user_id is distinct from u.user_id",
     "exists (select 1 from accounts a where a.user_id = u.id)",
+    "exists (select 1 from accounts a where a.user_id is not distinct from u.id)",
     "u.id = (select max(a.user_id) from accounts a)",
 ])
 def test_comma_join_where_condition_must_link_the_tables(condition):
@@ -99,8 +119,10 @@ def test_comma_join_where_condition_must_link_the_tables(condition):
     assert r["GV003"] == "error"
 
 
-def test_comma_join_with_two_unqualified_columns_may_be_a_key():
-    assert rules("select e.id from events e, users u where user_id = id limit 5")["GV003"] == "info"
+@pytest.mark.parametrize("operator", ["=", "is not distinct from"])
+def test_comma_join_with_two_unqualified_columns_may_be_a_key(operator):
+    sql = f"select e.id from events e, users u where user_id {operator} id limit 5"
+    assert rules(sql)["GV003"] == "info"
 
 
 def test_cross_join_is_a_warning():
@@ -133,6 +155,26 @@ def test_join_condition_that_does_not_link_the_tables_is_a_cartesian_error(on):
 def test_join_condition_with_a_real_key_or_unknown_columns_is_not_flagged(on):
     r = rules(f"select t.a from t join u on {on} limit 5")
     assert "GV003" not in r
+
+
+@pytest.mark.parametrize("on", [
+    "t.id is not distinct from u.id",
+    "t.id is not distinct from u.id and u.kind = 'x'",
+])
+def test_join_condition_with_null_safe_equality_is_not_flagged(on):
+    r = rules(f"select t.a from t join u on {on} limit 5")
+    assert "GV003" not in r
+    assert "GV008" not in r
+
+
+def test_clickhouse_spaceship_join_condition_is_not_flagged():
+    r = rules("select t.a from t join u on t.id <=> u.id limit 5", "clickhouse")
+    assert "GV003" not in r
+    assert "GV008" not in r
+
+
+def test_join_condition_with_is_distinct_from_is_non_equi():
+    assert rules("select t.a from t join u on t.id is distinct from u.id limit 5")["GV008"] == "warn"
 
 
 def test_join_using_and_cross_join_behave_as_before():
