@@ -1,0 +1,43 @@
+# Lists Gulliver in the official MCP Registry (registry.modelcontextprotocol.io), where MCP clients look for servers.
+# Run it by hand after a new version is on PyPI: Actions > mcp-registry > Run workflow.
+# GitHub proves who owns the io.github.laaielichter namespace, so there is no login or token to store.
+name: mcp-registry
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: server.json names this version, and it is on PyPI
+        run: |
+          version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/gulliver/__init__.py)
+          test -n "${version}" || { echo "no version found in src/gulliver/__init__.py"; exit 1; }
+          jq -e --arg v "${version}" '.version == $v and all(.packages[]; .version == $v)' server.json \
+            || { echo "server.json does not name version ${version}"; exit 1; }
+          curl -fsS -o /dev/null "https://pypi.org/pypi/gulliver-mcp/${version}/json" \
+            || { echo "gulliver-mcp ${version} is not on PyPI yet: run the release workflow first"; exit 1; }
+      - name: Install the registry publisher
+        env:
+          MCP_PUBLISHER_VERSION: v1.8.0
+          MCP_PUBLISHER_SHA256: 1370446bbe74d562608e8005a6ccce02d146a661fbd78674e11cc70b9618d6cf
+        run: |
+          archive=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSLo "${archive}" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/${archive}"
+          echo "${MCP_PUBLISHER_SHA256}  ${archive}" | sha256sum --check --strict
+          tar xzf "${archive}" mcp-publisher
+      - run: ./mcp-publisher validate
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish
