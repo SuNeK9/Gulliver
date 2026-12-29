@@ -84,6 +84,25 @@ def test_comma_join_with_where_key_is_info():
     assert rules("select e.id from events e, users u where e.user_id = u.user_id limit 5")["GV003"] == "info"
 
 
+@pytest.mark.parametrize("condition", [
+    "u.id = u.id",
+    "u.x = u.y",
+    "u.id = u.id and 1=1",
+    "id = 1",
+    "id = id",
+    "u.id = 1 and id = 1",
+    "exists (select 1 from accounts a where a.user_id = u.id)",
+    "u.id = (select max(a.user_id) from accounts a)",
+])
+def test_comma_join_where_condition_must_link_the_tables(condition):
+    r = rules(f"select e.id from events e, users u where {condition} limit 5")
+    assert r["GV003"] == "error"
+
+
+def test_comma_join_with_two_unqualified_columns_may_be_a_key():
+    assert rules("select e.id from events e, users u where user_id = id limit 5")["GV003"] == "info"
+
+
 def test_cross_join_is_a_warning():
     assert rules("select e.id from events e cross join users u limit 5")["GV003"] == "warn"
 
