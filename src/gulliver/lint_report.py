@@ -132,6 +132,10 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
               'A LEFT JOIN whose right table is not used in the output, filters or group only '
               'costs a scan and can multiply rows.',
               'Remove the LEFT JOIN if nothing in the result needs it.', 'none'),
+    "GV021": ("info",
+              'A function or cast wraps one side of a JOIN equality, so clustering, indexes '
+              'and statistics on that side cannot be used.',
+              'Compare the raw columns, cast the smaller side, or fix the column type upstream.', 'none'),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "
