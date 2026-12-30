@@ -640,3 +640,37 @@ def test_having_on_group_column_is_listed_with_rule_metadata():
     assert rule["default_severity"] == "info"
     assert rule["autofix"] == "none"
     assert "WHERE" in rule["fix"]
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT e.user_id FROM events e JOIN users u ON LOWER(e.user_id) = LOWER(u.id) LIMIT 10",
+    "SELECT e.user_id FROM events e JOIN users u ON LOWER(e.user_id) = u.id LIMIT 10",
+    "SELECT e.user_id FROM events e JOIN users u ON CAST(e.user_id AS VARCHAR) = u.id_text LIMIT 10",
+    "SELECT e.user_id FROM events e JOIN users u ON DATE(e.ts) = u.d LIMIT 10",
+])
+def test_gv021_function_on_join_key_is_info(sql):
+    assert rules(sql)["GV021"] == "info"
+
+
+def test_gv021_postgres_cast_syntax():
+    assert rules("SELECT e.user_id FROM events e JOIN users u ON e.user_id::text = u.id_text LIMIT 10",
+                 "postgres")["GV021"] == "info"
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT e.user_id FROM events e JOIN users u ON e.user_id = u.id LIMIT 10",
+    "SELECT e.user_id FROM events e JOIN users u USING (user_id) LIMIT 10",
+    "SELECT e.user_id FROM events e JOIN users u ON LOWER(e.user_id) = 'x' LIMIT 10",
+    "SELECT e.user_id FROM events e JOIN users u ON LOWER(e.user_id) = LOWER(u.id) OR e.user_id = u.id LIMIT 10",
+    "SELECT user_id FROM events WHERE LOWER(event_type) = 'purchase' LIMIT 10",
+])
+def test_gv021_other_cases_stay_quiet(sql):
+    r = rules(sql)
+    assert "GV021" not in r
+
+
+def test_gv021_is_documented_and_disableable():
+    from gulliver.lint_report import rules as _docs
+    rule, = [r for r in _docs() if r["rule"] == "GV021"]
+    assert rule["name"] == "function-on-join-key"
+    assert rule["default_severity"] == "info"

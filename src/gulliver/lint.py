@@ -38,6 +38,7 @@ RULES = {
     "GV018": "count-for-existence",
     "GV019": "having-on-group-column",
     "GV020": "null-comparison",
+    "GV021": "function-on-join-key",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -582,6 +583,37 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).",
                 comparison)
 
+    # GV021 function-on-join-key: a function or cast wraps one side of a JOIN equality.
+    for select in tree.find_all(exp.Select):
+        for join in select.args.get("joins") or []:
+            on = join.args.get("on")
+            if on is None:
+                continue
+            for cond in _top_and_parts(on):
+                if isinstance(cond, exp.Subquery):
+                    cond = cond.this
+                if not isinstance(cond, exp.EQ):
+                    continue
+                left, right = cond.this, cond.expression
+                hit = None
+                for wrapped, other in ((left, right), (right, left)):
+                    if not isinstance(wrapped, (exp.Func, exp.Cast)) or isinstance(wrapped, exp.Column):
+                        continue
+                    cols = [c for c in wrapped.find_all(exp.Column) if c.table]
+                    if not cols:
+                        continue
+                    other_cols = [c for c in other.find_all(exp.Column)]
+                    tables = {c.table.lower() for c in cols}
+                    if not any((c.table or "").lower() not in tables for c in other_cols):
+                        continue
+                    hit = cols[0]
+                    break
+                if hit is not None:
+                    add("GV021", "info",
+                        f"The join key {hit.sql(dialect=dialect)} is wrapped in a function or cast, "
+                        "so clustering, indexes and statistics on that side cannot be used.",
+                        "Compare the raw columns, cast the smaller side, or fix the column type upstream.", cond)
+
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
         where = select.args.get("where")
@@ -818,3 +850,12 @@ def summarize(findings: list[Finding]) -> dict[str, int]:
     for f in findings:
         out[f.severity] += 1
     return out
+
+
+def _top_and_parts(node: exp.Expression) -> list[exp.Expression]:
+    node = node.unnest()
+    if isinstance(node, exp.Paren) and node.this is not None:
+        return _top_and_parts(node.this)
+    if isinstance(node, exp.And):
+        return _top_and_parts(node.this) + _top_and_parts(node.expression)
+    return [node]
