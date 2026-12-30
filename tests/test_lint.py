@@ -927,3 +927,21 @@ def test_gv032_is_documented():
     rule, = [r for r in _docs() if r["rule"] == "GV032"]
     assert rule["name"] == "wildcard-table-without-suffix"
     assert rule["default_severity"] == "warn"
+
+
+@pytest.mark.parametrize("sql", [
+    "with recursive r as (select 1 as n union all select n + 1 from r) select count(*) from r",
+    "with recursive r as (select 1 as n union select n + 1 from r) select count(*) from r",
+])
+def test_gv031_endless_recursion_warns(sql):
+    assert rules(sql)["GV031"] == "warn"
+
+
+@pytest.mark.parametrize("sql", [
+    "with recursive r as (select 1 as n union all select n + 1 from r where n < 100) select count(*) from r",
+    "with recursive r as (select 1 as n union all select n + 1 from r limit 100) select count(*) from r",
+    "with recursive r as (select 1 as n union all select n + 1 from r join t on t.id = r.n) select count(*) from r",
+    "with r as (select 1 as n) select count(*) from r",
+])
+def test_gv031_endless_recursion_stays_quiet(sql):
+    assert "GV031" not in rules(sql)

@@ -49,6 +49,7 @@ RULES = {
     "GV027": "timestamp-between",
     "GV033": "or-across-columns",
     "GV032": "wildcard-table-without-suffix",
+    "GV031": "endless-recursion",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -828,6 +829,31 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 f"Wildcard table {table.sql(dialect=dialect)} reads every matching daily table "
                 "because _TABLE_SUFFIX is not filtered.",
                 "Add WHERE _TABLE_SUFFIX BETWEEN '20260101' AND '20260131' (or another suffix filter).", table)
+
+    # GV031 endless-recursion: recursive CTE with no stop in its recursive half.
+    for with_ in tree.find_all(exp.With):
+        if not with_.args.get("recursive"):
+            continue
+        for cte in with_.expressions:
+            name = (cte.alias_or_name or "").lower()
+            union = cte.this
+            if isinstance(union, exp.Subquery):
+                union = union.this
+            if not isinstance(union, exp.Union):
+                continue
+            recursive = union.expression
+            if not isinstance(recursive, exp.Select):
+                continue
+            if (recursive.args.get("where") or recursive.args.get("limit") or recursive.args.get("fetch")
+                    or union.args.get("limit") or union.args.get("fetch")):
+                continue
+            table_names = [t.name.lower() for t in recursive.find_all(exp.Table)]
+            if name not in table_names or any(t != name for t in table_names):
+                continue
+            add("GV031", "warn",
+                f"Recursive CTE {cte.alias_or_name} has no WHERE, LIMIT or second table in its recursive part, "
+                "so it only stops when the budget runs out.",
+                "Add a depth column and a WHERE condition such as WHERE depth < 100.", cte)
 
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
