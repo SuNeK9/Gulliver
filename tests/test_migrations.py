@@ -44,6 +44,10 @@ def rules_of(sql, dialect="postgres", **kw):
     ("UPDATE t SET a = 1", "GM012", "warn"),
     ("DELETE FROM t", "GM012", "warn"),
     ("TRUNCATE t", "GM012", "warn"),
+    ("VACUUM FULL orders", "GM013", "error"),
+    ("VACUUM (FULL, ANALYZE) orders", "GM013", "error"),
+    ("CLUSTER orders", "GM013", "error"),
+    ("REINDEX TABLE orders", "GM013", "error"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -68,10 +72,20 @@ def test_each_rule_fires(sql, rule, severity):
     "DELETE FROM t WHERE id < 10",
     "SELECT * FROM t",
     "SET lock_timeout = '5s'",
+    "VACUUM orders",
+    "VACUUM ANALYZE orders",
+    "REINDEX TABLE CONCURRENTLY orders",
 ])
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
     assert found == [] and result["status"] == "ok"
+
+
+def test_blocking_maintenance():
+    found, result = rules_of("VACUUM (FULL, ANALYZE) orders")
+    assert found == [("GM013", "error")] and result["findings"][0]["table"] == "orders"
+    assert rules_of("VACUUM orders")[0] == [] and rules_of("VACUUM orders")[1]["status"] == "ok"
+    assert rules_of("REINDEX TABLE orders", "snowflake")[0] == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
@@ -224,7 +238,7 @@ def test_cli(tmp_path, state, capsys, monkeypatch):
     assert json.loads(capsys.readouterr().out)["lint"] == []
     assert main(["rules", "--family", "migration", "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)["rules"]
-    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == 12
+    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == len(migrations.RULES)
     assert main(["rules", "--family", "all", "--format", "markdown"]) == 0
     out = capsys.readouterr().out
     assert "| GV001 |" in out and "| GM012 | full-table-write | warn |" in out and "| GP001 |" in out

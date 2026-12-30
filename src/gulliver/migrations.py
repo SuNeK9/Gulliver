@@ -55,6 +55,7 @@ RULES = {
     "GM010": "long-transaction",
     "GM011": "concurrently-in-transaction",
     "GM012": "full-table-write",
+    "GM013": "blocking-maintenance",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -96,11 +97,15 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
     "GM012": ("warn", "UPDATE or DELETE without WHERE (or TRUNCATE) touches every row in one statement: a long "
                       "lock, a long transaction and a lot of write-ahead log.",
               "Backfill in batches with a WHERE on the key, or confirm the table is small."),
+    "GM013": ("error", "VACUUM FULL and CLUSTER rewrite a table while every reader and writer waits; REINDEX "
+                       "blocks writes (Postgres).",
+              "REINDEX: use REINDEX ... CONCURRENTLY (Postgres 12+). VACUUM FULL / CLUSTER: use a plain VACUUM, "
+              "or the pg_repack extension."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
 NEW_TABLE_SKIPS = frozenset({"GM001", "GM002", "GM003", "GM005", "GM007", "GM008", "GM009", "GM012"})
-POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011"})
+POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM013"})
 BIG_TABLE_ROWS = 1_000_000
 SMALL_TABLE_ROWS = 10_000
 MAX_FINDINGS = 200
@@ -309,6 +314,54 @@ def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple[st
     return out
 
 
+def _raw_command(text: str) -> list[tuple[str, str, str | None, str | None]] | None:
+    """Rules for Postgres commands sqlglot does not model (it gives an exp.Command)."""
+    flat = re.sub(r"\s+", " ", text).strip()
+    maintenance = re.match(r"(?is)^(VACUUM|CLUSTER|REINDEX)\b(?P<rest>.*)$", flat)
+    if maintenance:
+        verb = maintenance.group(1).upper()
+        rest = maintenance.group("rest").strip()
+        if verb == "VACUUM":
+            has_full = bool(re.match(r"(?is)^FULL\b", rest) or re.match(r"(?is)^\(\s*[^)]*\bFULL\b", rest))
+            if not has_full:
+                return []
+            after = rest
+            if after.startswith("("):
+                close = after.find(")")
+                after = after[close + 1:].strip() if close != -1 else ""
+            else:
+                parts = after.split()
+                idx = 0
+                while idx < len(parts) and parts[idx].upper() in ("FULL", "ANALYZE", "VERBOSE", "FREEZE"):
+                    idx += 1
+                after = " ".join(parts[idx:])
+            name = after.split()[0].strip('"').lower() if after.split() else ""
+            message = (f"{name or 'the table'}: VACUUM FULL rewrites the whole table under an exclusive "
+                       "lock; use a plain VACUUM, or pg_repack")
+            return [("GM013", message, name or None, None)]
+        if verb == "REINDEX":
+            if re.search(r"(?is)\bCONCURRENTLY\b", rest):
+                return []
+            parts = rest.split()
+            idx = 0
+            if idx < len(parts) and parts[idx].upper() in ("TABLE", "INDEX", "SCHEMA", "DATABASE", "SYSTEM"):
+                idx += 1
+            name = parts[idx].strip('"').lower() if idx < len(parts) else ""
+            message = (f"{name or 'the table'}: REINDEX blocks writes; use REINDEX ... CONCURRENTLY "
+                       "(Postgres 12+)")
+            return [("GM013", message, name or None, None)]
+        parts = rest.split()
+        if parts and parts[0].upper() == "VERBOSE":
+            parts = parts[1:]
+        name = parts[0].strip('"').lower() if parts else ""
+        if name.startswith("("):
+            name = ""
+        message = (f"{name or 'the table'}: CLUSTER rewrites the whole table under an exclusive lock; use "
+                   "pg_repack or a plain VACUUM")
+        return [("GM013", message, name or None, None)]
+    return None
+
+
 def _transaction_edge(text: str) -> str | None:
     """"begin" or "end" for a statement that opens or closes a transaction, else None."""
     words = text.upper().split(None, 2)[:2]
@@ -390,6 +443,14 @@ def lint_statements(statements: list[tuple[int, str]], dialect: str = "postgres"
         if edge is not None:
             close_transaction()
             tx_start = number if edge == "begin" else None
+            continue
+        raw = _raw_command(text)
+        if raw is not None:
+            checked += 1
+            for rule, message, table, severity in raw:
+                if rule in POSTGRES_ONLY and dialect != "postgres":
+                    continue
+                findings.append(MigrationFinding(rule, severity or RULE_DOCS[rule][0], message, number, table))
             continue
         tree = _parse(text, dialect)
         if tree is None or isinstance(tree, exp.Command):
