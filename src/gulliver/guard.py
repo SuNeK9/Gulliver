@@ -190,6 +190,29 @@ def iban_valid(text: str) -> bool:
     return int(digits) % 97 == 1
 
 
+def _card_network(digits: str) -> bool:
+    """True when `digits` start with a known card-network prefix and have a valid length."""
+    n = len(digits)
+    if not digits.isdigit():
+        return False
+    if digits.startswith("4") and n in (13, 16, 19):
+        return True
+    if n == 16 and (51 <= int(digits[:2]) <= 55 or 2221 <= int(digits[:4]) <= 2720):
+        return True
+    if n == 15 and digits[:2] in ("34", "37"):
+        return True
+    if 16 <= n <= 19 and (digits.startswith("6011") or digits.startswith("65")
+                          or 644 <= int(digits[:3]) <= 649 or 622126 <= int(digits[:6]) <= 622925):
+        return True
+    if 16 <= n <= 19 and 3528 <= int(digits[:4]) <= 3589:
+        return True
+    if 14 <= n <= 19 and (300 <= int(digits[:3]) <= 305 or digits[:2] in ("36", "38", "39")):
+        return True
+    if 16 <= n <= 19 and digits.startswith("62"):
+        return True
+    return 12 <= n <= 19 and (digits.startswith("50") or 56 <= int(digits[:2]) <= 69)
+
+
 def luhn_valid(text: str) -> bool:
     if not re.fullmatch(r"\d[\d -]{11,22}\d", text.strip()):
         return False
@@ -424,7 +447,7 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
         return "iban"
     if nir_valid(s):
         return "ssn"
-    if luhn_valid(s):
+    if luhn_valid(s) and _card_network(re.sub(r"[ -]", "", s)):
         return "card"
     if bsn_valid(s):
         return "bsn"
