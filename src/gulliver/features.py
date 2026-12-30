@@ -19,7 +19,7 @@ from typing import Any
 
 from . import anomaly as anomaly_mod
 from . import checks as checks_mod
-from . import diffing, guard, identifiers, lineage, reservations, runaway
+from . import diffing, guard, identifiers, identity, lineage, reservations, runaway
 from . import incremental as incr
 from .config import ConfigError, Connection, Settings
 from .core import UsageError, _engine, _error, _fmt_bytes, _fmt_usd, _gate, _store, _table_infos
@@ -74,7 +74,8 @@ def _gated_own_sql(settings: Settings, conn_name: str, engine: Engine, sql: str,
     if cost is not None and cost > settings.budget.approval_over_usd:
         sql_hash = sql_fingerprint(sql)
         if store.find_approval(sql_hash, conn_name, cost=cost) is None:
-            rec = {"action": purpose, "status": "needs_approval", "connection": conn_name, "engine": engine.name,
+            rec = {"agent": identity.current().agent, "action": purpose, "status": "needs_approval",
+                   "connection": conn_name, "engine": engine.name,
                    "sql": sql, "sql_hash": sql_hash, "estimate": estimate.as_dict(),
                    "gate": {**gate, "cost_for_gate_usd": cost}}
             rid = store.save_receipt(rec)
