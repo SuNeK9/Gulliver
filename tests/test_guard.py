@@ -770,3 +770,26 @@ def test_imei_is_not_a_payment_card():
                    "6011111111111117", "3530111333300000", "30569309025904",
                    "6200000000000005", "6759649826438453"):
         assert guard.category_from_value(number) == "card", number
+
+
+@pytest.mark.parametrize("name,category", [
+    ("vorname", "person_name"),
+    ("nachname", "person_name"),
+    ("familienname", "person_name"),
+    ("geburtsdatum", "dob"),
+    ("telefon", "phone"),
+    ("telefonnummer", "phone"),
+    ("handynummer", "phone"),
+    ("strasse", "address"),
+    ("anschrift", "address"),
+    ("wohnadresse", "address"),
+    ("passwort", "password"),
+    ("kontonummer", "iban"),
+])
+def test_german_name_detection(name, category):
+    assert guard.category_from_name(name) == category
+
+
+@pytest.mark.parametrize("name", ["telefon_provider", "passwort_policy", "nachname_count", "strassenname"])
+def test_german_name_detection_negatives(name):
+    assert guard.category_from_name(name) is None
