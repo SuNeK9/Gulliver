@@ -122,6 +122,9 @@ def test_value_validators():
     assert guard.codice_fiscale_valid("RSSMRA85T10A562S") and not guard.codice_fiscale_valid("RSSMRA85T10A562T")
     assert guard.category_from_value("RSSMRA85T10A562S") == "ssn"
     assert guard.category_from_value("RSSMRA85T10A562T") is None
+    assert guard.aadhaar_valid("2341 2341 2346") and not guard.aadhaar_valid("2341 2341 2345")
+    assert guard.category_from_value("2341 2341 2346") == "ssn"
+    assert guard.category_from_value("2341 2341 2345") is None
     assert guard.phone_valid("+31 6 12345678") and not guard.phone_valid("0612345678")
     assert guard.ip_valid("192.168.1.10") and guard.ip_valid("2001:db8::1") and not guard.ip_valid("1.5")
     assert guard.category_from_value(JWT) == "jwt"
@@ -209,6 +212,16 @@ def test_random_codice_fiscale_shapes_fail_the_check_digit():
         if guard.codice_fiscale_valid(s):
             accepted += 1
     assert accepted < 1000
+
+
+def test_random_aadhaar_shapes_fail_the_verhoeff_check():
+    rnd = random.Random(13)
+    accepted = 0
+    for _ in range(10000):
+        digits = str(rnd.randrange(2, 10)) + "".join(str(rnd.randrange(10)) for _ in range(11))
+        if guard.aadhaar_valid(digits):
+            accepted += 1
+    assert accepted < 1500
 
 
 def test_column_needs_most_cells_to_match():
