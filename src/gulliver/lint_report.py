@@ -88,6 +88,9 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
     "GV025": ("warn", "ROW_NUMBER, RANK, DENSE_RANK, LAG, LEAD, FIRST_VALUE or LAST_VALUE use a window "
                       "without ORDER BY, so the engine picks an arbitrary row.",
               "Add ORDER BY inside OVER (...) (or use a named window that has one).", "none"),
+    "GV028": ("info", "An IN list with 500 or more literal values is slow to plan, can pass the engine's size "
+                      "limit and fills the context.",
+              "Join with the query that gave the ids, or use IN (SELECT ...).", "none"),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "

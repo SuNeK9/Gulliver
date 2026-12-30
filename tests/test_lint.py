@@ -697,3 +697,31 @@ def test_unordered_window_is_listed_with_rule_metadata():
     assert rule["name"] == "unordered-row-number"
     assert rule["default_severity"] == "warn"
     assert rule["autofix"] == "none"
+
+
+def test_very_long_in_list_flags_500_or_more():
+    for n in (500, 1500):
+        values = ", ".join(str(i) for i in range(n))
+        finding, = [f for f in lint(classify(
+            f"select count(*) from events where user_id in ({values})", "duckdb").select) if f.rule == "GV028"]
+        assert finding.severity == "info"
+        assert f"{n:,}" in finding.message and "1500" not in finding.message
+
+
+@pytest.mark.parametrize("n", [10, 499])
+def test_very_long_in_list_quiet_for_short_lists(n):
+    values = ", ".join(str(i) for i in range(n))
+    assert "GV028" not in rules(f"select count(*) from events where user_id in ({values})")
+
+
+def test_very_long_in_list_quiet_for_subquery():
+    assert "GV028" not in rules("select count(*) from events where user_id in (select id from other)")
+
+
+def test_very_long_in_list_is_listed_with_rule_metadata():
+    from gulliver.lint_report import rules as rule_docs
+
+    rule, = [r for r in rule_docs() if r["rule"] == "GV028"]
+    assert rule["name"] == "very-long-in-list"
+    assert rule["default_severity"] == "info"
+    assert rule["autofix"] == "none"

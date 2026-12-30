@@ -40,9 +40,11 @@ RULES = {
     "GV020": "null-comparison",
     "GV024": "limit-without-order",
     "GV025": "unordered-row-number",
+    "GV028": "very-long-in-list",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
+LONG_IN_LIST_THRESHOLD = 500
 
 WINDOW_RANKING_FUNCTIONS = (exp.RowNumber, exp.Rank, exp.DenseRank, exp.Lag, exp.Lead, exp.FirstValue, exp.LastValue)
 
@@ -624,6 +626,19 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 f"{function} uses a window without ORDER BY, so the engine picks an arbitrary row.",
                 "Add ORDER BY inside OVER (...) (or use a named window that has one) to make the result deterministic.",
                 window)
+
+    # GV028 very-long-in-list: an IN (...) list with 500 or more literal values
+    for node in tree.find_all(exp.In):
+        expressions = node.expressions or []
+        if not expressions:
+            continue
+        if any(isinstance(e, (exp.Subquery, exp.Select, exp.Query)) for e in expressions):
+            continue
+        count = sum(1 for e in expressions if isinstance(e, exp.Literal))
+        if count >= LONG_IN_LIST_THRESHOLD:
+            add("GV028", "info",
+                f"IN list with {count:,} values is slow to plan, can pass the engine's size limit and fills context.",
+                "Join with the query that gave the ids, or use IN (SELECT ...).", node)
 
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):

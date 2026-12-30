@@ -975,6 +975,7 @@ lists the dbt exposures the change reaches, with their owners, in the PR comment
 | GV020 | null-comparison | warn |
 | GV024 | limit-without-order | info |
 | GV025 | unordered-row-number | warn |
+| GV028 | very-long-in-list | info |
 | GV900 | parse-error (file lint only) | warn |
 | GV901 | unused-ignore (an unreadable or unused `gulliver: ignore`) | warn |
 
