@@ -905,3 +905,25 @@ def test_polish_name_detection(name, category):
 @pytest.mark.parametrize("name", ["data_rozliczenia", "telefon_provider", "nazwisko_count", "haslo_policy", "pesel_verified"])
 def test_polish_name_detection_negatives(name):
     assert guard.category_from_name(name) is None
+
+
+@pytest.mark.parametrize("name,category", [
+    ("soyad", "person_name"),
+    ("soyadi", "person_name"),
+    ("isim", "person_name"),
+    ("dogum_tarihi", "dob"),
+    ("telefon", "phone"),
+    ("telefon_no", "phone"),
+    ("adres", "address"),
+    ("sokak", "address"),
+    ("sifre", "password"),
+    ("parola", "password"),
+    ("tc_kimlik_no", "ssn"),
+])
+def test_turkish_name_detection(name, category):
+    assert guard.category_from_name(name) == category
+
+
+@pytest.mark.parametrize("name", ["dogum_gunu", "telefon_provider", "isim_verified", "sifre_policy", "soyad_count"])
+def test_turkish_name_detection_negatives(name):
+    assert guard.category_from_name(name) is None
