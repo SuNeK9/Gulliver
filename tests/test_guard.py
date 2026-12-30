@@ -99,6 +99,9 @@ def test_value_validators():
     assert guard.pesel_valid("44051401359") and not guard.pesel_valid("44051401358")
     assert guard.category_from_value("44051401359") == "ssn"
     assert guard.category_from_value("44051401358") is None
+    assert guard.cpf_valid("529.982.247-25") and not guard.cpf_valid("529.982.247-26")
+    assert guard.category_from_value("529.982.247-25") == "ssn"
+    assert guard.category_from_value("529.982.247-26") is None
     assert guard.phone_valid("+31 6 12345678") and not guard.phone_valid("0612345678")
     assert guard.ip_valid("192.168.1.10") and guard.ip_valid("2001:db8::1") and not guard.ip_valid("1.5")
     assert guard.category_from_value(JWT) == "jwt"
@@ -659,3 +662,8 @@ def test_dni_nie_value_validator():
 def test_pesel_value_validator():
     assert guard.pesel_valid("44051401359") and not guard.pesel_valid("44051401358")
     assert guard.category_from_value("44051401359") == "ssn"
+
+
+def test_cpf_value_validator():
+    assert guard.cpf_valid("529.982.247-25") and not guard.cpf_valid("529.982.247-26")
+    assert guard.category_from_value("529.982.247-25") == "ssn"
