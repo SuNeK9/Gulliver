@@ -53,6 +53,8 @@ def rules_of(sql, dialect="postgres", **kw):
     ("CREATE TABLE IF NOT EXISTS t (price money)", "GM018", "info"),
     ("ALTER TABLE t ADD COLUMN IF NOT EXISTS code char(10)", "GM018", "info"),
     ("REFRESH MATERIALIZED VIEW daily_sales", "GM016", "warn"),
+    ("LOCK TABLE orders IN ACCESS EXCLUSIVE MODE", "GM015", "warn"),
+    ("LOCK orders", "GM015", "warn"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -156,6 +158,16 @@ def test_blocking_view_refresh():
     assert "WITH NO DATA" in result["findings"][0]["message"]
     assert result["findings"][0]["table"] == "daily_sales"
     assert rules_of("REFRESH MATERIALIZED VIEW daily_sales", "snowflake")[0] == []
+
+
+def test_explicit_table_lock():
+    found, result = rules_of("LOCK t IN SHARE MODE")
+    assert found == [("GM015", "warn")] and result["findings"][0]["table"] == "t"
+    found, _ = rules_of("LOCK TABLE t IN ROW SHARE MODE")
+    assert found == [("GM015", "info")]
+    assert rules_of("SELECT 'lock table orders' AS note")[0] == []
+    assert rules_of("SELECT 1 -- lock table orders")[0] == []
+    assert rules_of("LOCK TABLE orders", "snowflake")[0] == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():

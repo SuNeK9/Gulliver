@@ -65,6 +65,7 @@ RULES = {
     "GM019": "small-primary-key",
     "GM018": "risky-column-type",
     "GM016": "blocking-view-refresh",
+    "GM015": "explicit-table-lock",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -124,11 +125,14 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
     "GM016": ("warn", "REFRESH MATERIALIZED VIEW without CONCURRENTLY locks the view, so every reader waits "
                       "until the refresh is done (Postgres).",
               "Use REFRESH MATERIALIZED VIEW CONCURRENTLY (it needs a unique index on the view)."),
+    "GM015": ("warn", "LOCK TABLE stops other sessions until the transaction ends; without a mode Postgres "
+                      "takes the heaviest lock, ACCESS EXCLUSIVE (Postgres).",
+              "Let the statement that needs a lock take it itself, and set lock_timeout first."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
 NEW_TABLE_SKIPS = frozenset({"GM001", "GM002", "GM003", "GM005", "GM007", "GM008", "GM009", "GM012"})
-POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM017", "GM018", "GM016"})
+POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM017", "GM018", "GM016", "GM015"})
 BIG_TABLE_ROWS = 1_000_000
 SMALL_TABLE_ROWS = 10_000
 MAX_FINDINGS = 200
@@ -435,6 +439,30 @@ def _raw_command(text: str) -> list[tuple[str, str, str | None]] | None:
     return None
 
 
+def _raw_command(text: str) -> list[tuple[str, str, str | None, str | None]] | None:
+    """Rules for Postgres commands sqlglot does not model (it gives an exp.Command)."""
+    flat = re.sub(r"\s+", " ", text).strip()
+    lock = re.match(r"(?is)^LOCK\s+(?:TABLE\s+)?(?:ONLY\s+)?(?P<rest>.*)$", flat)
+    if lock:
+        rest = lock.group("rest").strip()
+        table_part = re.split(r"(?is)\s+IN\s+", rest, maxsplit=1)[0]
+        names = [n.strip().strip('"').split(".")[-1].lower() for n in table_part.split(",") if n.strip()]
+        name = names[0] if names else ""
+        mode_match = re.search(r"(?is)\bIN\s+(?P<mode>[A-Z ]+?)\s+MODE\b", rest)
+        mode = " ".join(mode_match.group("mode").upper().split()) if mode_match else ""
+        if mode in ("ACCESS SHARE", "ROW SHARE", "SHARE UPDATE EXCLUSIVE"):
+            message = f"{name or 'the table'}: LOCK TABLE in {mode} mode takes a light table lock"
+            return [("GM015", message, name or None, "info")]
+        if mode:
+            message = (f"{name or 'the table'}: LOCK TABLE IN {mode} MODE stops other sessions until the "
+                       "transaction ends")
+        else:
+            message = (f"{name or 'the table'}: LOCK TABLE without a mode takes the heaviest lock "
+                       "(ACCESS EXCLUSIVE) until the transaction ends")
+        return [("GM015", message, name or None, None)]
+    return None
+
+
 def _transaction_edge(text: str) -> str | None:
     """"begin" or "end" for a statement that opens or closes a transaction, else None."""
     words = text.upper().split(None, 2)[:2]
@@ -524,6 +552,14 @@ def lint_statements(statements: list[tuple[int, str]], dialect: str = "postgres"
                 if rule in POSTGRES_ONLY and dialect != "postgres":
                     continue
                 findings.append(MigrationFinding(rule, RULE_DOCS[rule][0], message, number, table))
+            continue
+        raw = _raw_command(text)
+        if raw is not None:
+            checked += 1
+            for rule, message, table, severity in raw:
+                if rule in POSTGRES_ONLY and dialect != "postgres":
+                    continue
+                findings.append(MigrationFinding(rule, severity or RULE_DOCS[rule][0], message, number, table))
             continue
         tree = _parse(text, dialect)
         command_entries = None

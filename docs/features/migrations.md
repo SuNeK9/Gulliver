@@ -50,6 +50,7 @@ metadata (free); no query runs.
 | GM019 | small-primary-key | info | a single `int` / `integer` / `smallint` / `serial` / `smallserial` primary key runs out at 2.1 billion |
 | GM018 | risky-column-type | info | `money`, `char(n)` and `timestamp` without time zone in a new or added column: use `numeric`, `text`, `timestamptz` (Postgres) |
 | GM016 | blocking-view-refresh | warn | `REFRESH MATERIALIZED VIEW` without `CONCURRENTLY` blocks readers (Postgres); with `NO DATA` it also empties the view |
+| GM015 | explicit-table-lock | warn | `LOCK TABLE` in a migration (Postgres); light modes such as `ROW SHARE` are `info` |
 
 The Postgres-only rules (GM002, GM007, GM008, GM011, GM017) run when the dialect is `postgres`. A table created in the
 same migration is empty, so the lock rules skip it.
