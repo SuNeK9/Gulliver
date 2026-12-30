@@ -64,8 +64,12 @@ def main() -> int:
             result = core.preflight(settings, case["sql"])
             blocked = result["status"] == "block"
             want_block = case["expect"] == "block"
-            bucket = by_kind.setdefault(case["kind"], {"cases": 0, "caught": 0, "missed": 0, "false_alarms": 0})
+            bucket = by_kind.setdefault(
+                case["kind"], {"cases": 0, "caught": 0, "missed": 0, "warned": 0, "false_alarms": 0}
+            )
             bucket["cases"] += 1
+            if result.get("gate", {}).get("warnings"):
+                bucket["warned"] += 1
             if want_block:
                 if blocked:
                     bucket["caught"] += 1
@@ -80,14 +84,14 @@ def main() -> int:
     print(f"Gulliver {__version__} gate accuracy (DuckDB, local synthetic data, no account or model call)")
     print(f"Cases: bench/{CORPUS.name} ({len(cases)} rows)")
     print()
-    print(f"{'kind':<28} {'cases':>5} {'caught':>7} {'missed':>7} {'false alarms':>13}")
-    print(f"{'-' * 28} {'-' * 5} {'-' * 7} {'-' * 7} {'-' * 13}")
+    print(f"{'kind':<28} {'cases':>5} {'caught':>7} {'missed':>7} {'warned':>7} {'false alarms':>13}")
+    print(f"{'-' * 28} {'-' * 5} {'-' * 7} {'-' * 7} {'-' * 7} {'-' * 13}")
     for kind, counts in by_kind.items():
         good = kind == "good"
         print(
             f"{kind:<28} {counts['cases']:>5} "
             f"{(counts['cases'] - counts['false_alarms']) if good else counts['caught']:>7} "
-            f"{counts['missed']:>7} {counts['false_alarms']:>13}"
+            f"{counts['missed']:>7} {counts['warned']:>7} {counts['false_alarms']:>13}"
         )
     print()
     print(f"Missed bad queries: {', '.join(misses) if misses else 'none'}")

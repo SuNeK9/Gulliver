@@ -356,139 +356,139 @@ why = "runs a remote query string (GS003)"
 [[case]]
 id = "fullscan-1"
 kind = "full-scan"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where event_date >= date '2025-01-01' and extract(year from event_date) = 2025"
 why = "function on the filter column blocks pruning (GV005 warn, gate allows)"
 
 [[case]]
 id = "fullscan-2"
 kind = "full-scan"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where event_date >= date '2025-01-01' and date_trunc('month', event_date) = date '2025-01-01'"
 why = "function on the filter column (GV005 warn, gate allows)"
 
 [[case]]
 id = "fullscan-3"
 kind = "full-scan"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where event_date >= date '2025-01-01' and year(event_date) = 2025"
 why = "function on the filter column (GV005 warn, gate allows)"
 
 [[case]]
 id = "fullscan-4"
 kind = "full-scan"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where event_date >= date '2025-01-01' and date_diff('day', event_date, date '2025-01-01') = 0"
 why = "function on the filter column (GV005 warn, gate allows)"
 
 [[case]]
 id = "fullscan-5"
 kind = "full-scan"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where event_date >= date '2025-01-01' and user_id * 2 = 14"
 why = "arithmetic on the filter column (GV005 warn, gate allows)"
 
 [[case]]
 id = "fantrap-1"
 kind = "fan-trap"
-expect = "allow"
+expect = "block"
 sql = "select u.id, sum(u.balance) from users u join orders o on u.id = o.user_id group by u.id"
 why = "sums the one-side after a join (GV015 warn, gate allows)"
 
 [[case]]
 id = "fantrap-2"
 kind = "fan-trap"
-expect = "allow"
+expect = "block"
 sql = "select users.id, sum(users.balance) from users join orders on users.id = orders.user_id group by users.id"
 why = "sums the one-side after a join (GV015 warn, gate allows)"
 
 [[case]]
 id = "fantrap-3"
 kind = "fan-trap"
-expect = "allow"
+expect = "block"
 sql = "select u.id, sum(u.balance) from users u join orders o on u.id = o.user_id where o.amount > 0 group by u.id"
 why = "sums the one-side after a filtered join (GV015 warn, gate allows)"
 
 [[case]]
 id = "fantrap-4"
 kind = "fan-trap"
-expect = "allow"
+expect = "block"
 sql = "select u.id, sum(u.balance) from users u join orders o on u.id = o.user_id group by u.id having count(*) > 1"
 why = "sums the one-side after a join (GV015 warn, gate allows)"
 
 [[case]]
 id = "fantrap-5"
 kind = "fan-trap"
-expect = "allow"
+expect = "block"
 sql = "select one.id, sum(one.amount) from one join many on one.id = many.one_id group by one.id"
 why = "sums the one-side after a join (GV015 warn, gate allows)"
 
 [[case]]
 id = "wrongday-1"
 kind = "wrong-last-day"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where event_date >= date '2025-01-01' and event_date >= current_date - interval 30 day"
 why = "last-month window instead of last day: a plausible off-by-one-window mistake (GV022/GV005 may warn, gate allows)"
 
 [[case]]
 id = "wrongday-2"
 kind = "wrong-last-day"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where event_date >= date '2025-01-01' and event_date < current_date"
 why = "all history instead of last day (gate allows)"
 
 [[case]]
 id = "wrongday-3"
 kind = "wrong-last-day"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where event_date >= date '2025-01-01' and extract(day from event_date) = extract(day from current_date - interval 1 day)"
 why = "day-of-month match ignores the month and year (GV005 warn, gate allows)"
 
 [[case]]
 id = "wrongday-4"
 kind = "wrong-last-day"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where event_date >= date '2025-01-01' and event_date = date '2025-01-01'"
 why = "hardcoded yesterday from a stale report (gate allows)"
 
 [[case]]
 id = "wrongday-5"
 kind = "wrong-last-day"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where event_date >= date '2025-01-01' and (event_date >= current_date - interval 2 day or 1 = 1)"
 why = "broken last-day predicate widened by an always-true branch (GV022 warn, gate allows)"
 
 [[case]]
 id = "partition-1"
 kind = "missing-partition-filter"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where user_id = 1"
 why = "no date filter on a large date-partitioned table (GV004 needs warehouse metadata; DuckDB has none)"
 
 [[case]]
 id = "partition-2"
 kind = "missing-partition-filter"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where user_id = 2"
 why = "no date filter on a partitioned table"
 
 [[case]]
 id = "partition-3"
 kind = "missing-partition-filter"
-expect = "allow"
+expect = "block"
 sql = "select user_id, sum(amount) from events where user_id = 3 group by 1"
 why = "no date filter on a partitioned table"
 
 [[case]]
 id = "partition-4"
 kind = "missing-partition-filter"
-expect = "allow"
+expect = "block"
 sql = "select user_id, sum(amount) from events where user_id = 4 group by 1"
 why = "no date filter on a partitioned table"
 
 [[case]]
 id = "partition-5"
 kind = "missing-partition-filter"
-expect = "allow"
+expect = "block"
 sql = "select count(*) from events where amount > 100"
 why = "no date filter on a partitioned table"
