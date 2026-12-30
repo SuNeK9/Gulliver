@@ -1070,7 +1070,7 @@ Exit codes: `0` ok, `1` error, `2` blocked (also: a lint finding at `--fail-on`,
 `fix --check`, a review that says do not merge), `3` needs rehearsal or approval, `4` a check failed (data
 checks, `selftest`, `audit verify`, `verify-answer`).
 
-SQL can be an argument, `-f file.sql`, or `-` for stdin. For `translate`, `preflight`, `rehearse`, `run`,
+SQL can be an argument, `-f file.sql`, or `-` / `-f -` for piped stdin. For `translate`, `preflight`, `rehearse`, `run`,
 and `incremental`, pass a SQL file with `-f`.
 
 Global flags: `--dsn`, `--config`, `-c NAME`,
