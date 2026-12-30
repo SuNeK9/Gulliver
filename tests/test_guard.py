@@ -33,6 +33,7 @@ HF_TOKEN = "hf_" + "abcdefghijklmnopqrstuvwxyz01234567"
 SENDGRID_KEY = "SG." + "a" * 22 + "." + "b" * 43
 SLACK_WEBHOOK = "https://hooks.slack.com/" + "services/T00000000/B00000000/" + "a" * 24
 TELEGRAM_BOT_TOKEN = "110201543:" + "A" + "b" * 34
+DATABRICKS_TOKEN = "dapi" + "0123456789abcdef" * 2
 
 
 @pytest.fixture
@@ -97,6 +98,9 @@ def test_value_validators():
     assert guard.category_from_value(TELEGRAM_BOT_TOKEN) == "api_key"
     assert guard.category_from_value("110201543:" + "A" + "b" * 33) is None
     assert guard.category_from_value("12345678:some text") is None
+    assert guard.category_from_value(DATABRICKS_TOKEN) == "api_key"
+    assert guard.category_from_value(DATABRICKS_TOKEN + "-2") == "api_key"
+    assert guard.category_from_value(DATABRICKS_TOKEN[:-1]) is None
     assert guard.category_from_value("postgresql://app:hunter2secret@db.internal:5432/prod") == "credential_url"
     assert guard.category_from_value("postgres://user:password@localhost/test") == "credential_url"
     assert guard.category_from_value("mysql://root:secret123@127.0.0.1:3306/app_db") == "credential_url"
@@ -540,4 +544,11 @@ def test_telegram_token_shapes_masked_in_text():
     text = f"key is {TELEGRAM_BOT_TOKEN} and text"
     masked, found = guard._redact_secret_shapes(text, "mask", b"salt")
     assert "[masked:api_key]" in masked and TELEGRAM_BOT_TOKEN not in masked
+    assert found == ["api_key"]
+
+
+def test_databricks_token_shapes_masked_in_text():
+    text = f"key is {DATABRICKS_TOKEN} and text"
+    masked, found = guard._redact_secret_shapes(text, "mask", b"salt")
+    assert "[masked:api_key]" in masked and DATABRICKS_TOKEN not in masked
     assert found == ["api_key"]
