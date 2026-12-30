@@ -114,6 +114,8 @@ and returns a counterexample when rows differ; a test is not a proof, so labels 
 | GV033 or-across-columns | split OR across columns into UNION ALL, excluding rows that match both |
 | GV034 distinct-in-semi-join | remove DISTINCT inside IN/EXISTS subqueries |
 
+Pipe SQL into commands that read a SQL file with `-` or `-f -` (for example, `echo "SELECT 1" | gulliver lint -f - --json`).
+
 On the CLI, `--dialect` for `lint`, `fix`, `lineage`, `impact` and `top` accepts only `duckdb`, `postgres`,
 `bigquery` or `snowflake`. Other values exit `2` and list the valid choices on stderr, even with `--json`.
 Without the flag, `lineage` and `impact` use `duckdb`; the other commands use their configured dialect or

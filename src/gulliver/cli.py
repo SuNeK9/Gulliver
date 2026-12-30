@@ -20,8 +20,13 @@ EXIT = {"ok": 0, "warn": 0, "skipped": 0, "error": 1, "block": 2, "needs_rehears
 
 
 def _read_sql(args: argparse.Namespace) -> str:
-    if getattr(args, "file", None):
-        path = Path(args.file)
+    file = getattr(args, "file", None)
+    if file == "-" or (not file and args.sql == "-"):
+        if sys.stdin.isatty():
+            raise ValueError("Expected SQL on stdin: pipe SQL into gulliver, or use -f file.sql")
+        return sys.stdin.read()
+    if file:
+        path = Path(file)
         if not path.exists():
             raise ValueError(f"SQL file not found: {args.file}")
         if path.is_dir():      # not `is_file`: a pipe such as -f <(...) is no regular file, but can be read
@@ -31,7 +36,7 @@ def _read_sql(args: argparse.Namespace) -> str:
             return path.read_text(encoding="utf-8-sig")
         except OSError as exc:
             raise ValueError(f"could not read SQL file {args.file}: {exc.strerror or exc}") from exc
-    if args.sql == "-" or (args.sql is None and not sys.stdin.isatty()):
+    if args.sql is None and not sys.stdin.isatty():
         return sys.stdin.read()
     if not args.sql:
         raise SystemExit("gulliver: give SQL as an argument, with -f file.sql, or on stdin")
@@ -245,7 +250,7 @@ def _add_common(p: argparse.ArgumentParser, defaults: bool) -> None:
 
 def _add_sql_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("sql", nargs="?", help="SQL text, or '-' to read stdin")
-    p.add_argument("-f", "--file", help="Read the SQL from a file")
+    p.add_argument("-f", "--file", help="Read the SQL from a file, or '-' for stdin")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -280,7 +285,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("lint", help="Scale lint only (no database needed): one SQL string, or files and folders")
     p.add_argument("sql", nargs="*", help="SQL text, '-' to read stdin, or .sql files and folders (CI mode)")
-    p.add_argument("-f", "--file", help="Read one SQL statement from a file")
+    p.add_argument("-f", "--file", help="Read one SQL statement from a file, or '-' for stdin")
     p.add_argument("--dialect", default=None, choices=sorted(DIALECTS),
                    help="duckdb, postgres, bigquery, snowflake, clickhouse or sqlite")
     p.add_argument("--format", choices=["text", "json", "sarif", "github", "gitlab", "junit", "markdown"], default=None,
@@ -309,7 +314,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("fix", help="Rewrite SQL to be cheaper, and say if the rows stay exactly the same")
     p.add_argument("sql", nargs="*", help="SQL text, '-' to read stdin, or .sql files and folders with --check/--write")
-    p.add_argument("-f", "--file", help="Read the SQL from a file")
+    p.add_argument("-f", "--file", help="Read the SQL from a file, or '-' for stdin")
     p.add_argument("--check", action="store_true", help="Files: exit 2 when a same-rows rewrite exists (CI)")
     p.add_argument("--write", action="store_true", help="Files: apply same-rows rewrites in place")
     p.add_argument("--dialect", default=None, choices=sorted(DIALECTS),

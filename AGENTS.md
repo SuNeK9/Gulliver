@@ -99,6 +99,8 @@ Do not run the same query again and again. If `gulliver_run` returns `block` wit
 - Over MCP, an argument a tool does not have is refused with `status: error` and `valid_arguments`; fix the name
   and call again. `status: error` results have `isError: true`.
 
+Pipe SQL into commands that read a SQL file with `-` or `-f -` (for example, `echo "SELECT 1" | gulliver lint -f - --json`).
+
 On the CLI, `--dialect` for `lint`, `fix`, `lineage`, `impact` and `top` accepts only `duckdb`, `postgres`,
 `bigquery`, `snowflake` or `clickhouse`. Other values exit `2` and list the valid choices on stderr, even with `--json`.
 Without the flag, `lineage` and `impact` use `duckdb`; the other commands use their configured dialect or
