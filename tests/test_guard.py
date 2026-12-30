@@ -969,3 +969,23 @@ def test_one_time_codes_are_masked_by_default():
     p = guard.policy_for(Connection("c", "duckdb", {}))
     assert p.action_for("credential", ["otp"])[0] == "mask"
     assert p.action_for("credential", ["pin_code"])[0] == "mask"
+
+
+@pytest.mark.parametrize("name,category", [
+    ("latitude", "location"), ("longitude", "location"), ("last_lat", "location"),
+    ("last_lng", "location"), ("geo_point", "location"), ("lat", "location"), ("lng", "location"),
+])
+def test_location_name_detection(name, category):
+    assert guard.category_from_name(name) == category
+
+
+@pytest.mark.parametrize("name", ["lateral", "flat_rate", "store_lat", "city_latitude", "station_lon", "latitude_count"])
+def test_location_name_detection_negatives(name):
+    assert guard.category_from_name(name) is None
+
+
+def test_location_category_policy():
+    p = guard.policy_for(Connection("c", "duckdb", {"policy": {"categories": {"location": "mask"}}}))
+    assert p.action_for("location", ["latitude"])[0] == "mask"
+    assert p.action_for("location", ["last_lng"])[0] == "mask"
+    assert guard.kind_of("location") == "pii"

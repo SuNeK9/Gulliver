@@ -33,6 +33,8 @@ Without a `policy` table Gulliver does this:
   the run's `status` becomes `warn`.
 - **special personal data** (`special`: health, religion, ethnicity, sexual orientation, biometrics): `warn`,
   like other personal data. Set `special = "mask"` or `"deny"` in `[policy.categories]` to tighten it.
+- **location** (`location`: latitude and longitude coordinates): `warn`, like other personal data. Set
+  `location = "mask"` in `[policy.categories]` to hide coordinates.
 - **injection**: `warn`. The text stays, flagged as data.
 
 I chose this so existing queries keep returning the same values. The only exception is columns that are clearly
