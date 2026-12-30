@@ -52,6 +52,7 @@ metadata (free); no query runs.
 | GM016 | blocking-view-refresh | warn | `REFRESH MATERIALIZED VIEW` without `CONCURRENTLY` blocks readers (Postgres); with `NO DATA` it also empties the view |
 | GM015 | explicit-table-lock | warn | `LOCK TABLE` in a migration (Postgres); light modes such as `ROW SHARE` are `info` |
 | GM013 | blocking-maintenance | error | `VACUUM FULL`, `CLUSTER` and non-concurrent `REINDEX` lock the whole table (Postgres) |
+| GM022 | logged-switch-rewrite | warn | `ALTER TABLE ... SET UNLOGGED` / `SET LOGGED` rewrites the table; unlogged also loses rows on a crash (Postgres) |
 
 The Postgres-only rules (GM002, GM007, GM008, GM011, GM017) run when the dialect is `postgres`. A table created in the
 same migration is empty, so the lock rules skip it.

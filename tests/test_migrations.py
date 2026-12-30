@@ -59,6 +59,8 @@ def rules_of(sql, dialect="postgres", **kw):
     ("VACUUM (FULL, ANALYZE) orders", "GM013", "error"),
     ("CLUSTER orders", "GM013", "error"),
     ("REINDEX TABLE orders", "GM013", "error"),
+    ("ALTER TABLE orders SET UNLOGGED", "GM022", "warn"),
+    ("ALTER TABLE orders SET LOGGED", "GM022", "warn"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -88,6 +90,7 @@ def test_each_rule_fires(sql, rule, severity):
     "VACUUM orders",
     "VACUUM ANALYZE orders",
     "REINDEX TABLE CONCURRENTLY orders",
+    "ALTER TABLE orders SET (fillfactor = 70)",
 ])
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
@@ -182,6 +185,14 @@ def test_blocking_maintenance():
     assert found == [("GM013", "error")] and result["findings"][0]["table"] == "orders"
     assert rules_of("VACUUM orders")[0] == [] and rules_of("VACUUM orders")[1]["status"] == "ok"
     assert rules_of("REINDEX TABLE orders", "snowflake")[0] == []
+
+
+def test_logged_switch_rewrite():
+    _, unlogged = rules_of("ALTER TABLE orders SET UNLOGGED")
+    assert "rows can be lost" in unlogged["findings"][0]["message"]
+    _, logged = rules_of("ALTER TABLE orders SET LOGGED")
+    assert "rows can be lost" not in logged["findings"][0]["message"]
+    assert rules_of("ALTER TABLE orders SET UNLOGGED", "snowflake")[0] == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():

@@ -67,6 +67,7 @@ RULES = {
     "GM016": "blocking-view-refresh",
     "GM015": "explicit-table-lock",
     "GM013": "blocking-maintenance",
+    "GM022": "logged-switch-rewrite",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -133,11 +134,14 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
                        "blocks writes (Postgres).",
               "REINDEX: use REINDEX ... CONCURRENTLY (Postgres 12+). VACUUM FULL / CLUSTER: use a plain VACUUM, "
               "or the pg_repack extension."),
+    "GM022": ("warn", "SET UNLOGGED / SET LOGGED rewrites the whole table under an exclusive lock; an unlogged "
+                      "table also loses rows after a crash (Postgres).",
+              "Create the table with the setting you need; do not switch an existing table."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
 NEW_TABLE_SKIPS = frozenset({"GM001", "GM002", "GM003", "GM005", "GM007", "GM008", "GM009", "GM012"})
-POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM017", "GM018", "GM016", "GM015", "GM013"})
+POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM017", "GM018", "GM016", "GM015", "GM013", "GM022"})
 BIG_TABLE_ROWS = 1_000_000
 SMALL_TABLE_ROWS = 10_000
 MAX_FINDINGS = 200
@@ -317,6 +321,15 @@ def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple]:
                     what = "PRIMARY KEY" if exp.PrimaryKey in kinds else "UNIQUE"
                     out.append(("GM008", f"{shown}: adds a {what} constraint, which builds its index while "
                                          "writes are blocked", table))
+            elif isinstance(action, exp.AlterSet):
+                option_expr = action.args.get("option")
+                option = (option_expr.name if isinstance(option_expr, exp.Var) else str(option_expr or "")).upper()
+                if option == "UNLOGGED":
+                    out.append(("GM022", f"{shown}: SET UNLOGGED rewrites the whole table under an exclusive "
+                                         "lock, and rows can be lost after a crash", table))
+                elif option == "LOGGED":
+                    out.append(("GM022", f"{shown}: SET LOGGED rewrites the whole table under an exclusive "
+                                         "lock", table))
             elif isinstance(action, exp.RenameColumn):
                 out.append(("GM009", f"{shown}: renames column {action.this.name} to "
                                      f"{action.args['to'].name}", table))
