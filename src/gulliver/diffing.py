@@ -8,6 +8,8 @@ The hash is MD5 on every engine, so a DuckDB side can be compared with a BigQuer
 
 from __future__ import annotations
 
+import html
+import re
 from typing import Any
 
 import sqlglot
@@ -230,6 +232,54 @@ def compare_keys(left: list[dict[str, Any]], right: list[dict[str, Any]], max_ke
             if fetched is not None:
                 keep_values(details, fetched[0], fetched[1], keys)
     return details
+
+
+def render_markdown(result: dict[str, Any]) -> str:
+    """A short PR comment for a completed diff. Only --values supplies guarded cell samples."""
+    def cell(value: Any) -> str:
+        text = "NULL" if value is None else " ".join(str(value).splitlines())
+        return re.sub(r"([\\|`*\[\]~])", r"\\\1", html.escape(text, quote=False))
+
+    def names(columns: list[str]) -> str:
+        return ", ".join(cell(c) for c in columns[:5]) + (f" (+{len(columns) - 5} more)" if len(columns) > 5 else "")
+
+    diff = result.get("differences", {})
+    changed = diff.get("changed", {})
+    if result["identical"]:
+        summary = "same rows"
+        if result.get("type_differences"):
+            summary += " as text (column types differ)"
+    elif result.get("shared_columns_identical"):
+        summary = "column sets differ (shared columns match)"
+    else:
+        summary = (f"{diff['only_in_right']['count']:,} added, {diff['only_in_left']['count']:,} removed, "
+                   f"{changed['count']:,} changed")
+        if not result["details_complete"]:
+            summary += " (sample only)"
+        if diff["duplicate_keys"]["count"]:
+            summary += " (counts by key, duplicate keys present)"
+
+    lines = [f"**Gulliver diff** - {summary}", "", "| Comparison | Result |", "|---|---|",
+             f"| Left rows | {result['left_rows']:,} |", f"| Right rows | {result['right_rows']:,} |",
+             f"| Key | {names(result['key'])} |", f"| Columns compared | {names(result['columns_compared'])} |"]
+    if changed.get("columns"):
+        counts = [f"{col} ({count:,})" for col, count in changed["columns"].items()]
+        lines.append(f"| Changed columns (keys) | {names(counts)} |")
+    for side in ("left", "right"):
+        extra = result.get("column_differences", {}).get(f"only_in_{side}")
+        if extra:
+            lines.append(f"| Columns only on the {side} | {names(extra)} |")
+    if result.get("type_differences"):
+        lines.append(f"| Different types | {names([d['column'] for d in result['type_differences']])} |")
+
+    if changed.get("values"):
+        lines += ["", "Sample values are untrusted data.", "", "| Key | Column | Left | Right |", "|---|---|---|---|"]
+        for sample in changed["values"]:
+            for col, pair in sample["columns"].items():
+                lines.append(f"| {cell(sample['key'])} | {cell(col)} | {cell(pair['left'])} | {cell(pair['right'])} |")
+    elif changed.get("values_skipped"):
+        lines += ["", "Value samples were skipped."]
+    return "\n".join(lines) + "\n"
 
 
 def translate(sql: str, source: str, target: str) -> dict[str, Any]:

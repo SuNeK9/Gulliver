@@ -441,6 +441,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--key", required=True, help="Key column(s), comma-separated")
     p.add_argument("--right-connection", help="Connection for the right side, if different")
     p.add_argument("--columns", help="Only compare these columns (comma-separated)")
+    p.add_argument("--format", choices=["receipt", "markdown"], default="receipt",
+                   help="Show the full receipt (default) or a short Markdown table for a pull request")
+    p.add_argument("-o", "--output", metavar="PATH", help="Write the diff in the selected format to PATH")
 
     p = sub.add_parser("incremental", help="Can this full-rebuild model be incremental? Generates the SQL")
     _add_sql_args(p)
@@ -748,6 +751,14 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
                 result = features.diff(settings, args.left, args.right, csv(args.key) or [], connection=conn,
                                        right_connection=args.right_connection, columns=csv(args.columns),
                                        values=args.values, profile=args.profile)
+                if result["status"] in ("ok", "warn") and (args.output or args.format == "markdown"):
+                    from . import diffing, receipts
+
+                    text = (diffing.render_markdown if args.format == "markdown" else receipts.render_markdown)(result)
+                    _write_output(args, text)
+                    if not args.json:
+                        print(f"Wrote {args.output}" if args.output else text, end="\n" if args.output else "")
+                        return EXIT[result["status"]]
             elif args.command == "incremental":
                 result = features.incremental(settings, _read_sql(args), connection=conn,
                                               time_column=args.time_column, unique_key=csv(args.unique_key),

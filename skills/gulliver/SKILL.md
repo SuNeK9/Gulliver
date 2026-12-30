@@ -45,6 +45,7 @@ arguments, `gulliver_more(tool="diff", arguments={...})` calls it.
 |---|---|---|
 | About to change, rename or drop a column or table | `gulliver_impact` (models folder or dbt manifest) | every affected model and column, deepest last |
 | Refactored a model, migrated it, or made it incremental | `gulliver_diff` old vs new, with the key | "identical" only when `identical` is true; else the sample keys and differing columns |
+| Sharing a diff in a pull request | `gulliver diff --left old --right new --key id --format markdown -o diff.md` (CLI) | a short table with sample values hidden unless you pass `--values N` |
 | A model rebuilds all history every run | `gulliver_incremental` | strategy, generated SQL / dbt config, rows saved; then prove it with `gulliver_diff` |
 | Moving SQL to another engine | `gulliver_translate` (with a target connection to preflight it) | the SQL plus every warning |
 | Before trusting a table, or after a load | `gulliver_check` (unique, not null, accepted, range, fresh, relationship) or configured name (`gulliver check --all`) | which checks failed; status `fail` means do not use the data as-is |
