@@ -650,7 +650,6 @@ It also measures the saving on the real source ("each run would read about 172,8
 and, on billed engines, compares dry-run bytes, telling you when you need to partition or cluster the source to
 turn fewer rows into less money. Prove the result with `gulliver diff`. Details:
 [docs/features/incremental.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/incremental.md).
-turn fewer rows into less money. Prove the result with `gulliver diff`.
 
 ### Check: data quality in one scan
 
