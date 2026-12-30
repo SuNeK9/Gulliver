@@ -31,6 +31,7 @@ RULES = {
     "GH012": "replication-lag",
     "GH013": "constraint-not-validated",
     "GH014": "table-without-primary-key",
+    "GH015": "autovacuum_off",
 }
 MB = 1024 * 1024
 INT4_MAX = 2_147_483_647
@@ -263,11 +264,26 @@ def _no_primary_key(run: Run) -> list[dict[str, Any]]:
                "whether a column can be one.") for table, n in rows]
 
 
+def _autovacuum_off(run: Run) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    server = run("SELECT setting FROM pg_settings WHERE name = 'autovacuum'")
+    if server and server[0][0] == "off":
+        out.append(_f("GH015", "error", "server", "Autovacuum is off for the whole server: dead rows pile up and "
+                      "transaction ids can wrap around.", "ALTER SYSTEM SET autovacuum = 'on'; SELECT pg_reload_conf();"))
+    rows = run(f"""SELECT c.oid::regclass::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.relkind IN ('r', 'm') AND NOT c.relispartition AND {_USER}
+          AND EXISTS (SELECT 1 FROM unnest(c.reloptions) o
+                      WHERE o IN ('autovacuum_enabled=false', 'autovacuum_enabled=off', 'autovacuum_enabled=0'))
+        ORDER BY 1 LIMIT 100""")
+    return out + [_f("GH015", "warn", table, f"Autovacuum is switched off for {table}: dead rows pile up and the "
+                     "table gets slower.", f"ALTER TABLE {table} RESET (autovacuum_enabled);") for (table,) in rows]
+
 CHECKS: dict[str, Callable[[Run], list[dict[str, Any]]]] = {
     "invalid_indexes": _invalid_indexes, "duplicate_indexes": _duplicate_indexes, "unused_indexes": _unused_indexes,
     "foreign_keys": _foreign_keys, "connections": _connections, "transactions": _transactions,
     "wraparound": _wraparound, "dead_rows": _dead_rows, "statistics": _never_analyzed, "sequences": _sequences,
     "cache": _cache, "replication": _replication, "constraints": _constraints, "primary_keys": _no_primary_key,
+    "autovacuum": _autovacuum_off,
 }
 _ORDER = {"error": 0, "warn": 1, "info": 2}
 
