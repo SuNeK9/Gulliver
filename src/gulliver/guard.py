@@ -308,6 +308,13 @@ def steuer_id_valid(text: str) -> bool:
         check = 0
     return int(s[10]) == check
 
+def nir_valid(text: str) -> bool:
+    s = re.sub(r"\s+", "", text.strip()).upper()
+    if not re.fullmatch(r"[12]\d{4}(?:\d{2}|2[AB])\d{6}\d{2}", s):
+        return False
+    base = s[:13].replace("2A", "19").replace("2B", "18")
+    return int(s[13:]) == 97 - (int(base) % 97)
+
 def phone_valid(text: str) -> bool:
     s = text.strip()
     if not s.startswith("+"):
@@ -346,6 +353,8 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
         return "email"
     if iban_valid(s):
         return "iban"
+    if nir_valid(s):
+        return "ssn"
     if luhn_valid(s):
         return "card"
     if bsn_valid(s):

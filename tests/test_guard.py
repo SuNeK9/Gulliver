@@ -117,6 +117,8 @@ def test_value_validators():
     assert guard.steuer_id_valid("86095742719") and not guard.steuer_id_valid("86095742718")
     assert guard.category_from_value("86095742719") == "ssn"
     assert guard.category_from_value("86095742718") is None
+    assert guard.nir_valid("255081416802538") and not guard.nir_valid("255081416802539")
+    assert guard.category_from_value("255081416802538") == "ssn"
     assert guard.phone_valid("+31 6 12345678") and not guard.phone_valid("0612345678")
     assert guard.ip_valid("192.168.1.10") and guard.ip_valid("2001:db8::1") and not guard.ip_valid("1.5")
     assert guard.category_from_value(JWT) == "jwt"
@@ -707,3 +709,8 @@ def test_personnummer_value_validator():
 def test_steuer_id_value_validator():
     assert guard.steuer_id_valid("86095742719") and not guard.steuer_id_valid("86095742718")
     assert guard.category_from_value("86095742719") == "ssn"
+
+
+def test_nir_value_validator():
+    assert guard.nir_valid("255081416802538") and not guard.nir_valid("255081416802539")
+    assert guard.category_from_value("255081416802538") == "ssn"
