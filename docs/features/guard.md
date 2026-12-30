@@ -31,6 +31,8 @@ Without a `policy` table Gulliver does this:
 - **secrets** (passwords, tokens, API keys, private keys, JWTs, credential URLs): `mask`.
 - **personal data**: `warn`. The values are shown, `sensitive_columns` and `data_warnings` say what they are, and
   the run's `status` becomes `warn`.
+- **special personal data** (`special`: health, religion, ethnicity, sexual orientation, biometrics): `warn`,
+  like other personal data. Set `special = "mask"` or `"deny"` in `[policy.categories]` to tighten it.
 - **injection**: `warn`. The text stays, flagged as data.
 
 I chose this so existing queries keep returning the same values. The only exception is columns that are clearly

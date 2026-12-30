@@ -927,3 +927,25 @@ def test_turkish_name_detection(name, category):
 @pytest.mark.parametrize("name", ["dogum_gunu", "telefon_provider", "isim_verified", "sifre_policy", "soyad_count"])
 def test_turkish_name_detection_negatives(name):
     assert guard.category_from_name(name) is None
+
+
+@pytest.mark.parametrize("name,category", [
+    ("diagnosis", "special"), ("diagnoses", "special"), ("blood_type", "special"),
+    ("religion", "special"), ("ethnicity", "special"), ("sexual_orientation", "special"),
+    ("biometric_hash", "special"), ("biometric_template", "special"),
+    ("biometric_data", "special"), ("medical_history", "special"),
+])
+def test_special_name_detection(name, category):
+    assert guard.category_from_name(name) == category
+
+
+@pytest.mark.parametrize("name", ["condition", "race", "status", "insurance", "blood_pressure", "type"])
+def test_special_name_detection_negatives(name):
+    assert guard.category_from_name(name) is None
+
+
+def test_special_category_policy():
+    p = guard.policy_for(Connection("c", "duckdb", {"policy": {"categories": {"special": "deny"}}}))
+    assert p.action_for("special", ["diagnosis"])[0] == "deny"
+    assert p.action_for("special", ["religion"])[0] == "deny"
+    assert guard.kind_of("special") == "pii"
