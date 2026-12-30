@@ -949,3 +949,23 @@ def test_special_category_policy():
     assert p.action_for("special", ["diagnosis"])[0] == "deny"
     assert p.action_for("special", ["religion"])[0] == "deny"
     assert guard.kind_of("special") == "pii"
+
+
+@pytest.mark.parametrize("name,category", [
+    ("otp", "credential"), ("otp_code", "credential"), ("totp_seed", "credential"),
+    ("mfa_code", "credential"), ("recovery_code", "credential"), ("pin_code", "credential"),
+    ("backup_code", "credential"),
+])
+def test_one_time_code_name_detection(name, category):
+    assert guard.category_from_name(name) == category
+
+
+@pytest.mark.parametrize("name", ["pin", "pinned", "pincode", "shipping_code", "promo_code"])
+def test_one_time_code_name_detection_negatives(name):
+    assert guard.category_from_name(name) is None
+
+
+def test_one_time_codes_are_masked_by_default():
+    p = guard.policy_for(Connection("c", "duckdb", {}))
+    assert p.action_for("credential", ["otp"])[0] == "mask"
+    assert p.action_for("credential", ["pin_code"])[0] == "mask"
