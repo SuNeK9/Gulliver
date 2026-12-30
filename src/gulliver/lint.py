@@ -38,6 +38,7 @@ RULES = {
     "GV018": "count-for-existence",
     "GV019": "having-on-group-column",
     "GV020": "null-comparison",
+    "GV026": "filtered-left-join",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -581,6 +582,31 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 f"{expression} is never true: a comparison with NULL gives NULL.",
                 "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).",
                 comparison)
+
+    # GV026 filtered-left-join: WHERE on the right table turns a LEFT JOIN into an inner join.
+    for select in tree.find_all(exp.Select):
+        where = select.args.get("where")
+        if where is None:
+            continue
+        parts = _and_parts(where.this)
+        for join in select.args.get("joins") or []:
+            if (join.args.get("side") or "").upper() != "LEFT":
+                continue
+            alias = (join.this.alias_or_name or "").lower()
+            if not alias:
+                continue
+            for part in parts:
+                part = part.unnest()
+                if not isinstance(part, (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE,
+                                         exp.In, exp.Like, exp.ILike, exp.Between)):
+                    continue
+                cols = [c for c in part.find_all(exp.Column) if (c.table or "").lower() == alias]
+                if not cols or part.find(exp.Coalesce, exp.If) is not None:
+                    continue
+                add("GV026", "warn",
+                    f"WHERE filters {cols[0].sql(dialect=dialect)} from LEFT JOIN {alias}, "
+                    "which drops every unmatched LEFT JOIN row (its columns are NULL).",
+                    f"Move {part.sql(dialect=dialect)} into the ON clause, or use an INNER JOIN if that is what you mean.", part)
 
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
