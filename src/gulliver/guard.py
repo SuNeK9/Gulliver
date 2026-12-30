@@ -203,6 +203,19 @@ def bsn_valid(text: str) -> bool:
     return total % 11 == 0
 
 
+def cpf_valid(text: str) -> bool:
+    s = re.sub(r"[.\-]", "", text.strip())
+    if not re.fullmatch(r"\d{11}", s) or len(set(s)) == 1:
+        return False
+    for n in (9, 10):
+        total = sum(int(s[i]) * (n + 1 - i) for i in range(n))
+        check = (total * 10) % 11
+        if check == 10:
+            check = 0
+        if int(s[n]) != check:
+            return False
+    return True
+
 def phone_valid(text: str) -> bool:
     s = text.strip()
     if not s.startswith("+"):
@@ -245,6 +258,8 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
         return "card"
     if bsn_valid(s):
         return "bsn"
+    if cpf_valid(s):
+        return "ssn"
     if phone_valid(s):
         return "phone"
     if ip_valid(s):
