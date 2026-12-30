@@ -156,6 +156,7 @@ API_KEY_RE = re.compile(
     r"|npm_[A-Za-z0-9]{36}"
     r"|pypi-[A-Za-z0-9_-]{50,}"
     r"|hf_[A-Za-z0-9]{34}"
+    r"|dckr_pat_[A-Za-z0-9_-]{27}"
     r")(?![A-Za-z0-9])")
 PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)")
 CREDENTIAL_URL_RE = re.compile(
