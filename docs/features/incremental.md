@@ -90,6 +90,15 @@ For daily totals, `partition_overwrite` rebuilds recent days. `--lookback` sets 
 dbt rebuilds for late data. It does not move the `append` cutoff. For totals by user, `merge_recompute`
 reads the full history of users with new events. That can cost more than the row estimate suggests.
 
+## Strategies
+
+| Strategy | When | What it generates |
+|---|---|---|
+| `append` | no aggregation | read only the rows newer than the target's latest one |
+| `partition_overwrite` | grouped by a time grain | dbt `microbatch` config: recompute the recent periods plus `--lookback` |
+| `merge_recompute` | grouped (or windowed) by an entity key | recompute the keys that got new rows, merge on the key |
+| `not_safe` | `LIMIT`, totals over everything, windows without `PARTITION BY` | keeps the full rebuild and says why (`status: warn`) |
+
 ## When to keep the full rebuild
 
 ```bash
