@@ -78,6 +78,9 @@ def test_value_validators():
     assert guard.iban_valid("NL91 ABNA 0417 1643 00") and guard.iban_valid("DE89370400440532013000")
     assert not guard.iban_valid("NL91ABNA0417164301")
     assert guard.bsn_valid("111222333") and not guard.bsn_valid("111222334")
+    assert guard.dni_valid("12345678Z") and not guard.dni_valid("12345678A")
+    assert guard.category_from_value("12345678Z") == "ssn"
+    assert guard.category_from_value("12345678A") is None
     assert guard.phone_valid("+31 6 12345678") and not guard.phone_valid("0612345678")
     assert guard.ip_valid("192.168.1.10") and guard.ip_valid("2001:db8::1") and not guard.ip_valid("1.5")
     assert guard.category_from_value(JWT) == "jwt"
@@ -509,3 +512,8 @@ def test_credential_url_shapes_masked_in_text():
     assert masked == expected
     assert found == ["credential_url", "credential_url"]
 
+
+
+def test_dni_nie_value_validator():
+    assert guard.dni_valid("12345678Z") and not guard.dni_valid("12345678A")
+    assert guard.category_from_value("12345678Z") == "ssn"
