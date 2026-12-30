@@ -511,7 +511,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("report", help="Cost report: spend, forecast, accuracy, what rewrites really saved")
     p.add_argument("--days", type=int, default=30, help="How many days back, today included (default 30)")
     p.add_argument("--limit", type=int, default=10, help="Rows per table (default 10)")
-    p.add_argument("--format", choices=["markdown", "html"], default="markdown")
+    p.add_argument("--format", choices=["markdown", "html", "csv"], default="markdown")
     p.add_argument("-o", "--output", metavar="PATH", help="Write the report (in --format) to PATH")
 
     p = sub.add_parser("calibration", help="Compare rehearsal prediction ranges with real runs")
@@ -536,6 +536,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--rank-by", choices=["auto", "cost", "runtime", "bytes", "calls"], default="auto")
     p.add_argument("--dialect", default=None, choices=sorted(DIALECTS),
                    help="Dialect of the SQL in a file (default: connection's)")
+    p.add_argument("--format", choices=["text", "csv"], default="text",
+                   help="Output format (default text; csv = one row per query group)")
     p.add_argument("-o", "--output", metavar="PATH", help="Write the report to PATH")
 
     from .review import add_arguments as review_arguments
@@ -751,14 +753,16 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
                                   analyze=args.analyze, rank_by=args.rank_by, path=args.path, dialect=args.dialect,
                                   indexes=args.indexes)
             if not args.json:
-                text = workload.render_text(result)
+                use_csv = getattr(args, "format", "text") == "csv" and result.get("status") != "error" \
+                    and "top" in result
+                text = workload.render_csv(result) if use_csv else workload.render_text(result)
                 if getattr(args, "output", None):
                     # print(text) always appends a newline; write that exact UTF-8
                     to_write = text if text.endswith("\n") else text + "\n"
                     _write_output(args, to_write)
                     print(f"Wrote {args.output}")
                 else:
-                    print(text)
+                    print(text, end="" if text.endswith("\n") else "\n")
                 return EXIT.get(str(result.get("status")), 1)
             return _emit(result, args.json)
         if args.command in ("snapshot", "drift", "translate", "diff", "incremental", "check"):
@@ -838,7 +842,10 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
             result = cost_report.cost_report(settings, days=args.days, limit=args.limit)
             if result.get("status") != "ok":
                 return _emit(result, args.json)
-            text = (cost_report.render_html if args.format == "html" else cost_report.render_markdown)(result)
+            if args.format == "csv":
+                text = cost_report.render_csv(result)
+            else:
+                text = (cost_report.render_html if args.format == "html" else cost_report.render_markdown)(result)
             _write_output(args, text)
             if args.json:
                 return _emit(result, True)
