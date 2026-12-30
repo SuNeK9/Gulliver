@@ -862,3 +862,25 @@ def test_portuguese_name_detection(name, category):
 @pytest.mark.parametrize("name", ["data_entrega", "telefone_provider", "nome_produto", "senha_policy", "cpf_verified"])
 def test_portuguese_name_detection_negatives(name):
     assert guard.category_from_name(name) is None
+
+
+@pytest.mark.parametrize("name,category", [
+    ("cognome", "person_name"),
+    ("nome_completo", "person_name"),
+    ("nome_proprio", "person_name"),
+    ("data_nascita", "dob"),
+    ("data_di_nascita", "dob"),
+    ("telefono", "phone"),
+    ("cellulare", "phone"),
+    ("indirizzo", "address"),
+    ("residenza", "address"),
+    ("domicilio", "address"),
+    ("codice_fiscale", "ssn"),
+])
+def test_italian_name_detection(name, category):
+    assert guard.category_from_name(name) == category
+
+
+@pytest.mark.parametrize("name", ["nome_prodotto", "data_evento", "telefono_provider", "codice_postale", "cognome_count"])
+def test_italian_name_detection_negatives(name):
+    assert guard.category_from_name(name) is None

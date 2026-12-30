@@ -93,7 +93,9 @@ def category_from_name(name: str) -> str | None:
             "dob", "birthdate", "birthday", "geboortedatum", "geburtsdatum")) or _has(t, "fecha", "nacimiento")
             or _has(t, "date", "naissance")
             or _has(t, "date", "de", "naissance"))
-            or _has(t, "data", "nascimento")):
+            or _has(t, "data", "nascimento"))
+            or _has(t, "data", "nascita")
+            or _has(t, "data", "di", "nascita")):
         return "dob"
     if any(w in t for w in _NEGATORS):
         return None
@@ -119,7 +121,8 @@ def category_from_name(name: str) -> str | None:
         return "iban"
     if any(w in t for w in ("bsn", "burgerservicenummer")):
         return "bsn"
-    if any(w in t for w in ("ssn", "nino", "cpf")) or _has(t, "social", "security") or _has(t, "national", "id"):
+    if (any(w in t for w in ("ssn", "nino", "cpf")) or _has(t, "social", "security") or _has(t, "national", "id")
+            or _has(t, "codice", "fiscale")):
         return "ssn"
     if "passport" in t:
         return "passport"
@@ -128,12 +131,12 @@ def category_from_name(name: str) -> str | None:
             or any(w in t for w in ("pan", "ccnum", "cvv", "cvc"))):
         return "card"
     if any(w in t for w in ("phone", "mobile", "telephone", "tel", "msisdn", "cellphone", "telefoon",
-                            "telefoonnummer", "telefon", "telefonnummer", "handynummer", "telefono", "celular", "movil", "telefone", "celular", "fone")):
+                            "telefoonnummer", "telefon", "telefonnummer", "handynummer", "telefono", "celular", "movil", "telefone", "celular", "fone", "telefono", "cellulare")):
         return "phone"
     if (any(w in t for w in ("postcode", "zip", "zipcode", "postal"))
             or _has(t, "code", "postal")):
         return "postcode"
-    if any(w in t for w in ("address", "street", "adres", "straat", "strasse", "anschrift", "wohnadresse", "direccion", "domicilio", "calle", "adresse", "endereco", "rua", "logradouro")):
+    if any(w in t for w in ("address", "street", "adres", "straat", "strasse", "anschrift", "wohnadresse", "direccion", "domicilio", "calle", "adresse", "endereco", "rua", "logradouro", "indirizzo", "residenza", "domicilio")):
         return "address"
     if (any(w in t for w in (
             "surname", "achternaam", "voornaam", "vorname", "nachname", "familienname", "nombre", "nombres", "apellido", "apellidos"))
