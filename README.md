@@ -445,7 +445,8 @@ list of what the gate refuses is in
 ## How the prediction works
 
 Each rung measures runtime, output rows and (where the engine reports it) bytes. Gulliver fits
-`metric = a * fraction^k` in log-log space and reads off the value at 100%.
+`metric = a * fraction^k` in log-log space and reads off the value at 100%. Details:
+[docs/features/rehearse.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/rehearse.md).
 
 - `k ≈ 1`: grows with the data (scans, filters, key joins against a full table).
 - `k ≈ 0`: flat (aggregations). Group counts level off; see output rows below.
