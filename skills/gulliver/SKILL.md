@@ -100,6 +100,8 @@ and returns a counterexample when rows differ; a test is not a proof, so labels 
 | GV019 having-on-group-column | move the condition to `WHERE` so rows are filtered before they are grouped; no autofix |
 | GV020 null-comparison | use `IS NULL` / `IS NOT NULL`, or `IS NOT DISTINCT FROM` for NULL-safe equality; no autofix because results change |
 
+Pipe SQL into commands that read a SQL file with `-` or `-f -` (for example, `echo "SELECT 1" | gulliver lint -f - --json`).
+
 On the CLI, `--dialect` for `lint`, `fix`, `lineage`, `impact` and `top` accepts only `duckdb`, `postgres`,
 `bigquery` or `snowflake`. Other values exit `2` and list the valid choices on stderr, even with `--json`.
 Without the flag, `lineage` and `impact` use `duckdb`; the other commands use their configured dialect or
