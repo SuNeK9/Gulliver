@@ -107,7 +107,7 @@ And for the pipeline around the query (details in [Pipeline tools](#pipeline-too
 | `gulliver_drift` | Schema changed under you: columns removed, retyped or added since the last snapshot, plus the models they break. |
 | `gulliver_diff` | "Does my refactored / migrated / incremental model return the same rows?" Key-based data diff inside the engine, also across engines. |
 | `gulliver_translate` | SQL between DuckDB, Postgres, BigQuery and Snowflake, with warnings and an optional preflight on the target. |
-| `gulliver_incremental` | A model rebuilds everything every run. Is incremental safe, what is the SQL / dbt config, and how many rows does it skip? |
+| `gulliver_incremental` | A model rebuilds everything every run. Is incremental safe, what is the SQL / dbt config, and how many rows does it skip? [Details](docs/features/incremental.md) |
 | `gulliver_check` | Data quality in one cheap scan: unique keys, not null, accepted values, ranges, freshness, relationships, row-count jumps, and anomalies against the check's own history. |
 | `gulliver_top` | "Which repeated queries cost the most, and how do I fix them?" Query history grouped by shape, with same-rows fixes priced per month. |
 | `gulliver_review` | "Is this pull request safe to merge?" New lint, breaking changes, downstream impact and cost per month of the changed models. |
@@ -635,6 +635,7 @@ gulliver incremental -f models/user_ltv.sql --time-column ts --unique-key user_i
 It also measures the saving on the real source ("each run would read about 172,800 of 5,000,000 rows, 96.5% fewer")
 and, on billed engines, compares dry-run bytes, telling you when you need to partition or cluster the source to
 turn fewer rows into less money. Prove the result with `gulliver diff`.
+[Try the demo and see when to keep the full rebuild](docs/features/incremental.md).
 
 ### Check: data quality in one scan
 
