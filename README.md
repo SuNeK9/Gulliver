@@ -898,6 +898,8 @@ Tokenizer failures use an explicitly labeled end-of-input fallback. See the
 [syntax-error guide](docs/features/lint-ci.md#sql-syntax-errors).
 
 For a copyable setup with two models, see the [dbt-style CI example](examples/dbt-ci/).
+For a Pydantic AI agent that answers a question through Gulliver over MCP, see the
+[Pydantic AI example](examples/pydantic_ai/).
 
 ### Lint migrations
 
