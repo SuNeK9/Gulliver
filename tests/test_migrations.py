@@ -52,6 +52,7 @@ def rules_of(sql, dialect="postgres", **kw):
     ("CREATE TABLE IF NOT EXISTS orders (id serial primary key)", "GM019", "info"),
     ("CREATE TABLE IF NOT EXISTS t (price money)", "GM018", "info"),
     ("ALTER TABLE t ADD COLUMN IF NOT EXISTS code char(10)", "GM018", "info"),
+    ("REFRESH MATERIALIZED VIEW daily_sales", "GM016", "warn"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -76,6 +77,8 @@ def test_each_rule_fires(sql, rule, severity):
     "SELECT * FROM t",
     "SET lock_timeout = '5s'",
     "CREATE TABLE IF NOT EXISTS t (a numeric, b varchar(10), c text, d timestamptz)",
+    "REFRESH MATERIALIZED VIEW CONCURRENTLY daily_sales",
+    "CREATE MATERIALIZED VIEW mv AS SELECT 1",
 ])
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
@@ -145,6 +148,14 @@ def test_risky_column_types():
     found, _ = rules_of("ALTER TABLE t ADD COLUMN IF NOT EXISTS made timestamp")
     assert ("GM018", "info") in found
     assert [r for r, _ in rules_of("CREATE TABLE IF NOT EXISTS t (price money)", "snowflake")[0]] == []
+
+
+def test_blocking_view_refresh():
+    found, result = rules_of("REFRESH MATERIALIZED VIEW daily_sales WITH NO DATA")
+    assert ("GM016", "warn") in found
+    assert "WITH NO DATA" in result["findings"][0]["message"]
+    assert result["findings"][0]["table"] == "daily_sales"
+    assert rules_of("REFRESH MATERIALIZED VIEW daily_sales", "snowflake")[0] == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
