@@ -225,6 +225,17 @@ def dni_valid(text: str) -> bool:
         return False
     return s[-1] == "TRWAGMYFPDXBNJZSQVHLCKE"[num % 23]
 
+def pesel_valid(text: str) -> bool:
+    s = text.strip()
+    if not re.fullmatch(r"\d{11}", s):
+        return False
+    month = int(s[2:4])
+    if not (1 <= month <= 12 or 21 <= month <= 32 or 41 <= month <= 52 or 61 <= month <= 72 or 81 <= month <= 92):
+        return False
+    weights = (1, 3, 7, 9, 1, 3, 7, 9, 1, 3)
+    total = sum(int(s[i]) * weights[i] for i in range(10))
+    return int(s[10]) == (10 - total % 10) % 10
+
 def phone_valid(text: str) -> bool:
     s = text.strip()
     if not s.startswith("+"):
@@ -268,6 +279,8 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
     if bsn_valid(s):
         return "bsn"
     if dni_valid(s):
+        return "ssn"
+    if pesel_valid(s):
         return "ssn"
     if phone_valid(s):
         return "phone"
