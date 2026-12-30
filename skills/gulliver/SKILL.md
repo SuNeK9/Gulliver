@@ -98,21 +98,21 @@ and returns a counterexample when rows differ; a test is not a proof, so labels 
 | GV015 fan-trap | aggregate the many side in a subquery first, then join |
 | GV016 order-by-random | for random row sampling, consider TABLESAMPLE / USING SAMPLE; check engine semantics |
 | GV019 having-on-group-column | move the condition to `WHERE` so rows are filtered before they are grouped; no autofix |
-| GV023 always-false-filter | check contradictory comparisons on one column |
-| GV030 unused-cte | remove WITH parts that nothing reads |
-| GV034 distinct-in-semi-join | remove DISTINCT inside IN/EXISTS subqueries |
-| GV026 filtered-left-join | move the WHERE condition into ON, or use JOIN if you mean an inner join |
-| GV027 timestamp-between | use ts >= start AND ts < the day after the end |
-| GV033 or-across-columns | split OR across columns into UNION ALL, excluding rows that match both |
-| GV032 wildcard-table-without-suffix | filter `_TABLE_SUFFIX` on BigQuery wildcard tables |
-| GV031 endless-recursion | add a depth column and a WHERE condition in the recursive part |
-| GV029 unused-join | remove a LEFT JOIN nothing uses outside its ON |
-| GV021 function-on-join-key | compare raw join columns, cast the smaller side, or fix the column type upstream |
 | GV020 null-comparison | use `IS NULL` / `IS NOT NULL`, or `IS NOT DISTINCT FROM` for NULL-safe equality; no autofix because results change |
+| GV021 function-on-join-key | compare raw join columns, cast the smaller side, or fix the column type upstream |
+| GV022 always-true-filter | remove an always-true OR branch or use `AND`; for `x = x` use `x IS NOT NULL`; no autofix |
+| GV023 always-false-filter | check contradictory comparisons on one column |
 | GV024 limit-without-order | add `ORDER BY` before paging with `LIMIT ... OFFSET ...`, or use keyset pagination (`WHERE id > last_id ORDER BY id LIMIT n`); no autofix |
 | GV025 unordered-row-number | add `ORDER BY` inside `OVER (...)` (or use a named window with one); no autofix |
+| GV026 filtered-left-join | move the WHERE condition into ON, or use JOIN if you mean an inner join |
+| GV027 timestamp-between | use ts >= start AND ts < the day after the end |
 | GV028 very-long-in-list | join with the query that gave the ids, or use `IN (SELECT ...)`; no autofix |
-| GV022 always-true-filter | remove an always-true OR branch or use `AND`; for `x = x` use `x IS NOT NULL`; no autofix |
+| GV029 unused-join | remove a LEFT JOIN nothing uses outside its ON |
+| GV030 unused-cte | remove WITH parts that nothing reads |
+| GV031 endless-recursion | add a depth column and a WHERE condition in the recursive part |
+| GV032 wildcard-table-without-suffix | filter `_TABLE_SUFFIX` on BigQuery wildcard tables |
+| GV033 or-across-columns | split OR across columns into UNION ALL, excluding rows that match both |
+| GV034 distinct-in-semi-join | remove DISTINCT inside IN/EXISTS subqueries |
 
 On the CLI, `--dialect` for `lint`, `fix`, `lineage`, `impact` and `top` accepts only `duckdb`, `postgres`,
 `bigquery` or `snowflake`. Other values exit `2` and list the valid choices on stderr, even with `--json`.

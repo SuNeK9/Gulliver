@@ -999,3 +999,20 @@ def test_gv021_is_documented_and_disableable():
     rule, = [r for r in _docs() if r["rule"] == "GV021"]
     assert rule["name"] == "function-on-join-key"
     assert rule["default_severity"] == "info"
+
+
+@pytest.mark.parametrize("sql", [
+    "select id from t where a in (select distinct on (x) y from b) limit 5",
+    "select id from t where a in (select distinct y from b offset 3) limit 5",
+    "select id from t where a = 1 and a = 1.0 limit 5",
+    "select id from t where a = '1' and a = 1 limit 5",
+])
+def test_new_rules_stay_quiet_when_the_query_is_right(sql):
+    assert not {"GV023", "GV034"} & set(rules(sql))
+
+
+@pytest.mark.parametrize("dialect, found", [("postgres", True), ("sqlite", True), ("bigquery", False),
+                                            ("snowflake", False), ("clickhouse", False)])
+def test_or_across_columns_only_where_an_index_exists(dialect, found):
+    stmt = parse_statement("select id from t where a = 5 or b = 'x' limit 10", dialect)
+    assert ("GV033" in {f.rule for f in lint(stmt.select, dialect)}) is found

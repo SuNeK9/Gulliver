@@ -81,6 +81,16 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
               "Move it to WHERE: the engine then filters rows before it groups them.", "none"),
     "GV020": ("warn", "An equality or inequality comparison with literal NULL gives NULL, never true.",
               "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).", "none"),
+    "GV021": ("info",
+              'A function or cast wraps one side of a JOIN equality, so clustering, indexes '
+              'and statistics on that side cannot be used.',
+              'Compare the raw columns, cast the smaller side, or fix the column type upstream.', 'none'),
+    "GV022": ("warn", "A WHERE branch is always true: an OR with a constant true (1=1, TRUE), or a column "
+                      "compared with itself (amount = amount). Every row comes back and the query looks filtered.",
+              "Remove the always-true OR branch or use AND. For x = x use x IS NOT NULL if you mean to drop NULLs.",
+              "none"),
+    "GV023": ("warn", 'Two contradictory comparisons on one column in the same AND filter can never match a row.',
+              'Remove the contradictory condition, or check the values you compare.', 'none'),
     "GV024": ("info", "LIMIT with a non-zero OFFSET but no ORDER BY can return rows in a different order on "
                       "each run, so pages repeat or skip rows.",
               "ORDER BY a unique key, or page with keyset pagination (WHERE id > <last id> ORDER BY id LIMIT n).",
@@ -88,22 +98,6 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
     "GV025": ("warn", "ROW_NUMBER, RANK, DENSE_RANK, LAG, LEAD, FIRST_VALUE or LAST_VALUE use a window "
                       "without ORDER BY, so the engine picks an arbitrary row.",
               "Add ORDER BY inside OVER (...) (or use a named window that has one).", "none"),
-    "GV028": ("info", "An IN list with 500 or more literal values is slow to plan, can pass the engine's size "
-                      "limit and fills the context.",
-              "Join with the query that gave the ids, or use IN (SELECT ...).", "none"),
-    "GV022": ("warn", "A WHERE branch is always true: an OR with a constant true (1=1, TRUE), or a column "
-                      "compared with itself (amount = amount). Every row comes back and the query looks filtered.",
-              "Remove the always-true OR branch or use AND. For x = x use x IS NOT NULL if you mean to drop NULLs.",
-              "none"),
-    "GV023": ("warn", 'Two contradictory comparisons on one column in the same AND filter can never match a row.',
-              'Remove the contradictory condition, or check the values you compare.', 'none'),
-    "GV030": ("info", 'A WITH part that no later part or the main query reads still costs work and forces readers to skip it.',
-              'Remove the unused WITH part.', 'none'),
-    "GV034": ("info",
-              'DISTINCT inside the subquery of IN or EXISTS only removes duplicates that the '
-              'membership test ignores.',
-              'Remove DISTINCT from the subquery: the engine then avoids a sort or hash of the '
-              'duplicate keys.', 'mode=all (same rows)'),
     "GV026": ("warn",
               'A WHERE condition on the right table of a LEFT JOIN, compared with =, >, < or '
               'IN, is never true for NULL and turns the join into an inner join.',
@@ -113,29 +107,35 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
               'BETWEEN two date-only literals on a timestamp column stops at midnight at the '
               'start of the upper date, so the last day is lost.',
               'Use a half-open range: ts >= start AND ts < the day after the end.', 'none'),
+    "GV028": ("info", "An IN list with 500 or more literal values is slow to plan, can pass the engine's size "
+                      "limit and fills the context.",
+              "Join with the query that gave the ids, or use IN (SELECT ...).", "none"),
+    "GV029": ("info",
+              'A LEFT JOIN whose right table is not used in the output, filters or group only '
+              'costs a scan and can multiply rows.',
+              'Remove the LEFT JOIN if nothing in the result needs it.', 'none'),
+    "GV030": ("info", 'A WITH part that no later part or the main query reads still costs work and forces readers to skip it.',
+              'Remove the unused WITH part.', 'none'),
+    "GV031": ("warn",
+              'A recursive CTE whose recursive part has no WHERE, LIMIT or second table never '
+              'stops by itself and burns the whole budget.',
+              'Add a depth column and a WHERE condition such as WHERE depth < 100.', 'none'),
+    "GV032": ("warn",
+              'A BigQuery wildcard table name ending in * reads every matching table unless '
+              'the query filters on _TABLE_SUFFIX.',
+              "Add WHERE _TABLE_SUFFIX BETWEEN '20260101' AND '20260131' (or another suffix "
+              'filter).', 'none'),
     "GV033": ("info",
               'An OR of equalities on different columns usually cannot use one index, so the '
               'engine may read the whole table.',
               'Split it into two queries with UNION ALL (add AND <first column> IS DISTINCT '
               'FROM <first value> to the second half, because a row that matches both would '
               'come back twice).', 'none'),
-    "GV032": ("warn",
-              'A BigQuery wildcard table name ending in * reads every matching table unless '
-              'the query filters on _TABLE_SUFFIX.',
-              "Add WHERE _TABLE_SUFFIX BETWEEN '20260101' AND '20260131' (or another suffix "
-              'filter).', 'none'),
-    "GV031": ("warn",
-              'A recursive CTE whose recursive part has no WHERE, LIMIT or second table never '
-              'stops by itself and burns the whole budget.',
-              'Add a depth column and a WHERE condition such as WHERE depth < 100.', 'none'),
-    "GV029": ("info",
-              'A LEFT JOIN whose right table is not used in the output, filters or group only '
-              'costs a scan and can multiply rows.',
-              'Remove the LEFT JOIN if nothing in the result needs it.', 'none'),
-    "GV021": ("info",
-              'A function or cast wraps one side of a JOIN equality, so clustering, indexes '
-              'and statistics on that side cannot be used.',
-              'Compare the raw columns, cast the smaller side, or fix the column type upstream.', 'none'),
+    "GV034": ("info",
+              'DISTINCT inside the subquery of IN or EXISTS only removes duplicates that the '
+              'membership test ignores.',
+              'Remove DISTINCT from the subquery: the engine then avoids a sort or hash of the '
+              'duplicate keys.', 'mode=all (same rows)'),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "

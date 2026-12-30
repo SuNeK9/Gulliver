@@ -38,20 +38,20 @@ RULES = {
     "GV018": "count-for-existence",
     "GV019": "having-on-group-column",
     "GV020": "null-comparison",
-    "GV024": "limit-without-order",
-    "GV025": "unordered-row-number",
-    "GV028": "very-long-in-list",
+    "GV021": "function-on-join-key",
     "GV022": "always-true-filter",
     "GV023": "always-false-filter",
-    "GV030": "unused-cte",
-    "GV034": "distinct-in-semi-join",
+    "GV024": "limit-without-order",
+    "GV025": "unordered-row-number",
     "GV026": "filtered-left-join",
     "GV027": "timestamp-between",
-    "GV033": "or-across-columns",
-    "GV032": "wildcard-table-without-suffix",
-    "GV031": "endless-recursion",
+    "GV028": "very-long-in-list",
     "GV029": "unused-join",
-    "GV021": "function-on-join-key",
+    "GV030": "unused-cte",
+    "GV031": "endless-recursion",
+    "GV032": "wildcard-table-without-suffix",
+    "GV033": "or-across-columns",
+    "GV034": "distinct-in-semi-join",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -685,9 +685,9 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
             continue
         condition = where.this.unnest()
         if isinstance(condition, exp.Or) and any(_is_true_constant(part, dialect) for part in _or_parts(condition)):
-                add("GV022", "warn",
-                    "This WHERE has an OR branch that is always true, so the whole filter lets every row through.",
-                    "Remove the always-true OR branch, or combine the conditions with AND.", where)
+            add("GV022", "warn",
+                "This WHERE has an OR branch that is always true, so the whole filter lets every row through.",
+                "Remove the always-true OR branch, or combine the conditions with AND.", where)
         for comparison in where.find_all(exp.EQ):
             if comparison.find_ancestor(exp.Select) is not select:
                 continue
@@ -724,8 +724,8 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
             sub if isinstance(sub, exp.Select) else None)
         if select is None or not select.args.get("distinct"):
             continue
-        if select.args.get("limit") or select.args.get("fetch"):
-            continue
+        if any(select.args.get(key) for key in ("limit", "offset", "fetch")) or select.args["distinct"].args.get("on"):
+            continue   # here DISTINCT decides which rows are left
         add("GV034", "info",
             f"DISTINCT inside {node.sql(dialect=dialect)} does not change the answer: "
             "IN and EXISTS only test whether a value is there.",
@@ -781,8 +781,9 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
             f"Compare with a half-open range instead: {col.sql(dialect=dialect)} >= "
             f"{low.sql(dialect=dialect)} AND {col.sql(dialect=dialect)} < <the day after {high.this}>.", between)
 
-    # GV033 or-across-columns: OR of equalities on different columns cannot use one index.
-    for select in tree.find_all(exp.Select):
+    # GV033 or-across-columns: OR of equalities on different columns cannot use one index. BigQuery, Snowflake and
+    # ClickHouse have no index per column, so splitting the query would only scan twice.
+    for select in () if dialect in ("bigquery", "snowflake", "clickhouse") else tree.find_all(exp.Select):
         where = select.args.get("where")
         if where is None:
             continue
@@ -1167,7 +1168,7 @@ def _literal_number(node: exp.Expression) -> float | None:
 
 
 def _always_false_condition(condition: exp.Expression) -> str | None:
-    eqs: dict[tuple[str, str], list[tuple[str, exp.Column]]] = {}
+    eqs: dict[tuple[str, str], list[tuple[str, exp.Column, exp.Literal]]] = {}
     lower: dict[tuple[str, str], list[tuple[float, str, exp.Column, bool]]] = {}
     upper: dict[tuple[str, str], list[tuple[float, str, exp.Column, bool]]] = {}
     ops = {exp.GT: ">", exp.GTE: ">=", exp.LT: "<", exp.LTE: "<=", exp.EQ: "="}
@@ -1187,8 +1188,11 @@ def _always_false_condition(condition: exp.Expression) -> str | None:
         val_sql = lit.sql()
         if op is exp.EQ:
             seen = eqs.setdefault(key, [])
-            if val_sql not in [v for v, _ in seen]:
-                seen.append((val_sql, col))
+            number = _literal_number(lit)
+            if seen and (number is None) != (_literal_number(seen[0][2]) is None):
+                continue   # '1' and 1: the engine casts one of them
+            if not any(v == val_sql or (number is not None and number == _literal_number(n)) for v, _, n in seen):
+                seen.append((val_sql, col, lit))
             if len(seen) > 1:
                 return f"{col.sql()} is compared with {seen[0][0]} and {val_sql}"
             continue
@@ -1254,13 +1258,6 @@ def _column_type(col: exp.Column, table_info: dict[str, dict] | None) -> str | N
                 if typ:
                     return typ
     return None
-
-
-def _or_parts(node: exp.Expression) -> list[exp.Expression]:
-    node = node.unnest()
-    if isinstance(node, exp.Or):
-        return _or_parts(node.this) + _or_parts(node.expression)
-    return [node]
 
 
 def _top_and_parts(node: exp.Expression) -> list[exp.Expression]:

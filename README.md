@@ -67,7 +67,7 @@ Gulliver sits between the agent and the warehouse:
 | Step | Tool | What happens |
 |---|---|---|
 | 1 | `gulliver_inspect` | Which tables are big? Rows, bytes, partitions, columns, keys and likely joins. Metadata only, free. |
-| 2 | `gulliver_preflight` | Bytes, rows and money **before** running, plus **scale lint** (21 rules), the read-only gate and the budget gate. When a safe rewrite exists, the answer already contains the fixed SQL (`autofix`). |
+| 2 | `gulliver_preflight` | Bytes, rows and money **before** running, plus **scale lint** (34 rules), the read-only gate and the budget gate. When a safe rewrite exists, the answer already contains the fixed SQL (`autofix`). |
 | 3 | `gulliver_rehearse` | Runs the query on 1%, 3% and 10% samples, fits a growth curve and **predicts the full run** with a confidence range. Catches joins that multiply rows. |
 | 4 | `gulliver_run` | Runs the full query only inside the budget. Otherwise answers `needs_rehearsal` or `needs_approval`. The rows come back marked as untrusted data, with secrets masked and personal data flagged. |
 | 5 | `gulliver_receipt` | Markdown proof for the human: what was estimated, rehearsed, approved and run, and predicted vs actual. |
@@ -973,20 +973,20 @@ lists the dbt exposures the change reaches, with their owners, in the PR comment
 | GV018 | count-for-existence | info |
 | GV019 | having-on-group-column | info |
 | GV020 | null-comparison | warn |
-| GV024 | limit-without-order | info |
-| GV025 | unordered-row-number | warn |
-| GV028 | very-long-in-list | info |
+| GV021 | function-on-join-key | info |
 | GV022 | always-true-filter | warn |
 | GV023 | always-false-filter | warn |
-| GV030 | unused-cte | info |
-| GV034 | distinct-in-semi-join | info |
+| GV024 | limit-without-order | info |
+| GV025 | unordered-row-number | warn |
 | GV026 | filtered-left-join | warn |
 | GV027 | timestamp-between | info |
-| GV033 | or-across-columns | info |
-| GV032 | wildcard-table-without-suffix | warn |
-| GV031 | endless-recursion | warn |
+| GV028 | very-long-in-list | info |
 | GV029 | unused-join | info |
-| GV021 | function-on-join-key | info |
+| GV030 | unused-cte | info |
+| GV031 | endless-recursion | warn |
+| GV032 | wildcard-table-without-suffix | warn |
+| GV033 | or-across-columns | info |
+| GV034 | distinct-in-semi-join | info |
 | GV900 | parse-error (file lint only) | warn |
 | GV901 | unused-ignore (an unreadable or unused `gulliver: ignore`) | warn |
 
