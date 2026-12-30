@@ -55,6 +55,7 @@ RULES = {
     "GM010": "long-transaction",
     "GM011": "concurrently-in-transaction",
     "GM012": "full-table-write",
+    "GM023": "drop-constraint",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -96,6 +97,9 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
     "GM012": ("warn", "UPDATE or DELETE without WHERE (or TRUNCATE) touches every row in one statement: a long "
                       "lock, a long transaction and a lot of write-ahead log.",
               "Backfill in batches with a WHERE on the key, or confirm the table is small."),
+    "GM023": ("warn", "Dropping a constraint goes by without a word: without its primary key a table accepts "
+                      "duplicates, and logical replication can stop.",
+              "Replace the constraint in the same migration, or drop it only after the readers are ready."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
@@ -233,6 +237,16 @@ def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple[st
                     out.append(("GM003", f"{shown}: drops column {cols or '(unnamed)'}", table))
                     if not action.args.get("exists"):
                         out.append(("GM006", f"{shown}: DROP COLUMN {cols} has no IF EXISTS", table))
+                elif kind == "CONSTRAINT":
+                    names = [c.name for c in action.args.get("tables") or [] if getattr(c, "name", "")]
+                    what = ", ".join(names) or "(unnamed)"
+                    hint = ""
+                    for suffix, label in (("_pkey", "a primary key"), ("_fkey", "a foreign key"),
+                                          ("_key", "a unique key"), ("_check", "a check")):
+                        if any(n.endswith(suffix) for n in names):
+                            hint = f" (the name suggests {label})"
+                            break
+                    out.append(("GM023", f"{shown}: drops constraint {what}{hint}", table))
             elif isinstance(action, exp.AlterColumn):
                 col = action.name
                 if action.args.get("dtype") is not None:
@@ -408,6 +422,13 @@ def lint_statements(statements: list[tuple[int, str]], dialect: str = "postgres"
             if is_new and rule in NEW_TABLE_SKIPS:
                 continue
             findings.append(MigrationFinding(rule, RULE_DOCS[rule][0], message, number, table))
+        if isinstance(tree, exp.Alter) and str(tree.args.get("kind") or "").upper() == "TABLE":
+            altered = _name(tree.this)
+            if altered and any(isinstance(a, exp.AddConstraint) for a in tree.args.get("actions") or []):
+                for f in findings:
+                    if f.rule == "GM023" and f.statement < number and f.table and _matches(f.table, altered):
+                        f.severity = "info"
+                        f.message += " (replaced later in this migration)"
         if tx_start is not None:
             for locked in _locked_tables(tree):
                 if not any(_matches(locked, c) for c in created):

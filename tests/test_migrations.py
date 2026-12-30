@@ -44,6 +44,8 @@ def rules_of(sql, dialect="postgres", **kw):
     ("UPDATE t SET a = 1", "GM012", "warn"),
     ("DELETE FROM t", "GM012", "warn"),
     ("TRUNCATE t", "GM012", "warn"),
+    ("ALTER TABLE orders DROP CONSTRAINT orders_pkey", "GM023", "warn"),
+    ("ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_fkey CASCADE", "GM023", "warn"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -68,10 +70,20 @@ def test_each_rule_fires(sql, rule, severity):
     "DELETE FROM t WHERE id < 10",
     "SELECT * FROM t",
     "SET lock_timeout = '5s'",
+    "ALTER TABLE orders ALTER COLUMN a DROP DEFAULT",
 ])
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
     assert found == [] and result["status"] == "ok"
+
+
+def test_drop_constraint():
+    _, result = rules_of("ALTER TABLE orders DROP CONSTRAINT orders_fkey")
+    assert result["findings"][0]["rule"] == "GM023" and "_fkey" in result["findings"][0]["message"]
+    found, result = rules_of("ALTER TABLE orders DROP CONSTRAINT orders_pkey; "
+                             "ALTER TABLE orders ADD CONSTRAINT orders_pkey PRIMARY KEY (id)")
+    gm023 = next(f for f in result["findings"] if f["rule"] == "GM023")
+    assert ("GM023", "info") in found and "replaced later" in gm023["message"]
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
@@ -224,7 +236,7 @@ def test_cli(tmp_path, state, capsys, monkeypatch):
     assert json.loads(capsys.readouterr().out)["lint"] == []
     assert main(["rules", "--family", "migration", "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)["rules"]
-    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == 12
+    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == len(migrations.RULES)
     assert main(["rules", "--family", "all", "--format", "markdown"]) == 0
     out = capsys.readouterr().out
     assert "| GV001 |" in out and "| GM012 | full-table-write | warn |" in out and "| GP001 |" in out
