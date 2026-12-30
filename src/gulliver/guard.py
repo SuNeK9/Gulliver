@@ -367,6 +367,23 @@ def aadhaar_valid(text: str) -> bool:
     return c == 0
 
 
+_HETU_CHECK = "0123456789ABCDEFHJKLMNPRSTUVWXY"
+# Century signs: + is 1800s; - Y X W V U are 1900s; A B C D E F are 2000s (since 2023).
+# Source: https://dvv.fi/en/personal-identity-code
+_HETU_SIGNS = "+-YXWVUABCDEF"
+
+
+def hetu_valid(text: str) -> bool:
+    s = text.strip().upper()
+    if len(s) != 11 or s[6] not in _HETU_SIGNS or s[10] not in _HETU_CHECK:
+        return False
+    if not (s[:6].isdigit() and s[7:10].isdigit()):
+        return False
+    if not (1 <= int(s[:2]) <= 31 and 1 <= int(s[2:4]) <= 12):
+        return False
+    return _HETU_CHECK[int(s[:6] + s[7:10]) % 31] == s[10]
+
+
 def phone_valid(text: str) -> bool:
     s = text.strip()
     if not s.startswith("+"):
@@ -430,6 +447,8 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
     if codice_fiscale_valid(s):
         return "ssn"
     if aadhaar_valid(s):
+        return "ssn"
+    if hetu_valid(s):
         return "ssn"
     if phone_valid(s):
         return "phone"
