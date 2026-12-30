@@ -38,6 +38,7 @@ RULES = {
     "GV018": "count-for-existence",
     "GV019": "having-on-group-column",
     "GV020": "null-comparison",
+    "GV024": "limit-without-order",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -581,6 +582,21 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 f"{expression} is never true: a comparison with NULL gives NULL.",
                 "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).",
                 comparison)
+
+    # GV024 limit-without-order: LIMIT with a non-zero OFFSET and no ORDER BY gives random pages
+    for select in tree.find_all(exp.Select):
+        if select.args.get("limit") and select.args.get("offset") and not select.args.get("order"):
+            offset = select.args["offset"].expression
+            if isinstance(offset, exp.Literal) and offset.is_int:
+                try:
+                    if int(offset.this) == 0:
+                        continue
+                except (TypeError, ValueError):
+                    pass
+            add("GV024", "info",
+                "LIMIT with OFFSET but no ORDER BY can repeat or skip rows between pages.",
+                "ORDER BY a unique key, or page with keyset pagination: WHERE id > <last id> ORDER BY id LIMIT n.",
+                select.args["offset"])
 
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):

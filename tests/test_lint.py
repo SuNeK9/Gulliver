@@ -640,3 +640,27 @@ def test_having_on_group_column_is_listed_with_rule_metadata():
     assert rule["default_severity"] == "info"
     assert rule["autofix"] == "none"
     assert "WHERE" in rule["fix"]
+
+
+def test_limit_without_order_flags_limit_with_offset():
+    for sql in ("select user_id from events limit 10 offset 100",
+                "select user_id from events where id > 5 limit 10 offset 100"):
+        assert rules(sql)["GV024"] == "info", sql
+
+
+@pytest.mark.parametrize("sql", [
+    "select user_id from events order by user_id limit 10 offset 100",
+    "select user_id from events limit 10",
+    "select user_id from events limit 10 offset 0",
+])
+def test_limit_without_order_quiet(sql):
+    assert "GV024" not in rules(sql), sql
+
+
+def test_limit_without_order_is_listed_with_rule_metadata():
+    from gulliver.lint_report import rules as rule_docs
+
+    rule, = [r for r in rule_docs() if r["rule"] == "GV024"]
+    assert rule["name"] == "limit-without-order"
+    assert rule["default_severity"] == "info"
+    assert rule["autofix"] == "none"

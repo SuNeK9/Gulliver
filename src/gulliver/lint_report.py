@@ -81,6 +81,10 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
               "Move it to WHERE: the engine then filters rows before it groups them.", "none"),
     "GV020": ("warn", "An equality or inequality comparison with literal NULL gives NULL, never true.",
               "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).", "none"),
+    "GV024": ("info", "LIMIT with a non-zero OFFSET but no ORDER BY can return rows in a different order on "
+                      "each run, so pages repeat or skip rows.",
+              "ORDER BY a unique key, or page with keyset pagination (WHERE id > <last id> ORDER BY id LIMIT n).",
+              "none"),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "
