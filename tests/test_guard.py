@@ -111,6 +111,9 @@ def test_value_validators():
     assert guard.tc_kimlik_valid("10000000146") and not guard.tc_kimlik_valid("10000000147")
     assert guard.category_from_value("10000000146") == "ssn"
     assert guard.category_from_value("10000000147") is None
+    assert guard.personnummer_valid("811228-9874") and not guard.personnummer_valid("811228-9875")
+    assert guard.category_from_value("811228-9874") == "ssn"
+    assert guard.category_from_value("811228-9875") is None
     assert guard.phone_valid("+31 6 12345678") and not guard.phone_valid("0612345678")
     assert guard.ip_valid("192.168.1.10") and guard.ip_valid("2001:db8::1") and not guard.ip_valid("1.5")
     assert guard.category_from_value(JWT) == "jwt"
@@ -691,3 +694,8 @@ def test_rijksregisternummer_value_validator():
 def test_tc_kimlik_value_validator():
     assert guard.tc_kimlik_valid("10000000146") and not guard.tc_kimlik_valid("10000000147")
     assert guard.category_from_value("10000000146") == "ssn"
+
+
+def test_personnummer_value_validator():
+    assert guard.personnummer_valid("811228-9874") and not guard.personnummer_valid("811228-9875")
+    assert guard.category_from_value("811228-9874") == "ssn"

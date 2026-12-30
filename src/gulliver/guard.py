@@ -275,6 +275,21 @@ def tc_kimlik_valid(text: str) -> bool:
         return False
     return int(s[10]) == sum(int(ch) for ch in s[:10]) % 10
 
+def personnummer_valid(text: str) -> bool:
+    s = text.strip()
+    if not re.fullmatch(r"(?:\d{6}|\d{8})[-+]\d{4}", s):
+        return False
+    digits = re.sub(r"\D", "", s)[-10:]
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2 == 1:
+            d *= 2
+            if d > 9:
+                d -= 9
+        total += d
+    return total % 10 == 0
+
 def phone_valid(text: str) -> bool:
     s = text.strip()
     if not s.startswith("+"):
@@ -328,6 +343,8 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
     if rijksregisternummer_valid(s):
         return "ssn"
     if tc_kimlik_valid(s):
+        return "ssn"
+    if personnummer_valid(s):
         return "ssn"
     if phone_valid(s):
         return "phone"
