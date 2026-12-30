@@ -49,6 +49,7 @@ def rules_of(sql, dialect="postgres", **kw):
     ("CREATE OR REPLACE TABLE orders AS SELECT 1 AS id", "GM020", "warn"),
     ("ALTER TABLE orders DISABLE TRIGGER ALL", "GM017", "error"),
     ("SET session_replication_role = replica", "GM017", "error"),
+    ("CREATE TABLE IF NOT EXISTS orders (id serial primary key)", "GM019", "info"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -115,6 +116,20 @@ def test_gm017_disabled_triggers_rules():
         assert found == [] and result["status"] == "ok"
     # Postgres only
     assert rules_of("ALTER TABLE orders DISABLE TRIGGER ALL", "snowflake")[0] == []
+
+
+def test_gm019_small_primary_key_rules():
+    found, result = rules_of("CREATE TABLE IF NOT EXISTS orders (id serial primary key)")
+    assert found == [("GM019", "info")] and "id" in result["findings"][0]["message"]
+    found, _ = rules_of("CREATE TABLE orders (id integer, PRIMARY KEY (id))")
+    assert found == [("GM006", "info"), ("GM019", "info")]
+    for sql in ("CREATE TABLE IF NOT EXISTS orders (id bigint primary key)",
+                "CREATE TABLE IF NOT EXISTS orders (id bigserial primary key)",
+                "CREATE TABLE IF NOT EXISTS orders (id uuid primary key)",
+                "CREATE TABLE IF NOT EXISTS orders (id text primary key)",
+                "CREATE TABLE IF NOT EXISTS orders (a int, b int, PRIMARY KEY (a, b))"):
+        found, _ = rules_of(sql)
+        assert found == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():

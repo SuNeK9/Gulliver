@@ -20,6 +20,7 @@ as "not a read":
   GM021  grant-to-public                GRANT ... TO PUBLIC gives every user the rights, now and later
   GM020  replace-table                  CREATE OR REPLACE TABLE drops the old table and its rows
   GM017  disabled-triggers              DISABLE TRIGGER ALL or session_replication_role = replica turns off foreign keys
+  GM019  small-primary-key              a single int or serial primary key runs out at 2.1 billion
 
 A table the same migration creates is new and empty, so nothing on it locks or breaks anyone: the lock and
 NOT NULL rules skip it. With table sizes (a connection's catalog metadata, free) the lock rules become errors
@@ -61,6 +62,7 @@ RULES = {
     "GM021": "grant-to-public",
     "GM020": "replace-table",
     "GM017": "disabled-triggers",
+    "GM019": "small-primary-key",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -111,6 +113,9 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
     "GM017": ("error", "DISABLE TRIGGER ALL switches off foreign keys until they are enabled again, and "
                        "session_replication_role = replica does the same for the whole session.",
               "Load rows in the right order, or make the constraint DEFERRABLE."),
+    "GM019": ("info", "A single primary key of type int, integer, smallint, serial or smallserial holds at most "
+                       "2.1 billion rows, and changing it later rewrites the table.",
+              "Use bigint GENERATED ALWAYS AS IDENTITY from the start."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
@@ -307,15 +312,37 @@ def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple]:
                 out.append(("GM006", f"CREATE INDEX {index} has no IF NOT EXISTS", table))
         elif kind == "TABLE":
             target = tree.this.this if isinstance(tree.this, exp.Schema) else tree.this
+            properties = tree.args.get("properties")
             temporary = any(isinstance(p, exp.TemporaryProperty)
-                            for p in (tree.args.get("properties").expressions if tree.args.get("properties") else []))
-            if tree.args.get("replace"):
+                            for p in (properties.expressions if properties else []))
+            name = _name(target)
+            if not tree.args.get("exists") and not tree.args.get("replace") and tree.args.get("replace"):
                 if not temporary:
                     name = _name(target)
                     out.append(("GM020", f"{name or 'the table'}: CREATE OR REPLACE TABLE drops the old table "
                                           "and its rows", name))
             elif not tree.args.get("exists") and not temporary:
-                out.append(("GM006", f"CREATE TABLE {_name(target) or '?'} has no IF NOT EXISTS", None))
+                out.append(("GM006", f"CREATE TABLE {name or '?'} has no IF NOT EXISTS", None))
+            if isinstance(tree.this, exp.Schema) and not temporary:
+                columns = {c.name.lower(): c for c in tree.this.expressions if isinstance(c, exp.ColumnDef)}
+                key_columns: list[str] = []
+                for col in columns.values():
+                    if any(isinstance(k, exp.PrimaryKeyColumnConstraint) for k in _constraint_kinds(col)):
+                        key_columns.append(col.name)
+                for item in tree.this.expressions:
+                    if isinstance(item, exp.PrimaryKey):
+                        names = [i.name for i in item.expressions if getattr(i, "name", None)]
+                        if len(names) == 1:
+                            key_columns.append(names[0])
+                small = {"INT", "INTEGER", "SMALLINT", "SERIAL", "SMALLSERIAL"}
+                for key in dict.fromkeys(key_columns):
+                    column = columns.get(key.lower())
+                    if column is None or column.args.get("kind") is None:
+                        continue
+                    dtype = column.args["kind"].sql(dialect=dialect).upper()
+                    if dtype in small:
+                        out.append(("GM019", f"{name or 'the table'}: primary key {key} is {dtype}, which runs out "
+                                             "at 2.1 billion; use bigint", name))
     elif isinstance(tree, exp.Drop):
         kind = str(tree.args.get("kind") or "").upper()
         names = [n for n in (_name(t) for t in tree.args.get("tables") or [tree.this]) if n]

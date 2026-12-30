@@ -47,6 +47,7 @@ metadata (free); no query runs.
 | GM021 | grant-to-public | warn | `GRANT ... TO PUBLIC`: every user gets the rights (`error` for `ALL` and write rights, `warn` for `SELECT`) |
 | GM020 | replace-table | warn | `CREATE OR REPLACE TABLE` drops the old table and its rows |
 | GM017 | disabled-triggers | error | `DISABLE TRIGGER ALL` or `session_replication_role = replica` switches off foreign keys; `DISABLE TRIGGER USER` or a named trigger is a `warn` |
+| GM019 | small-primary-key | info | a single `int` / `integer` / `smallint` / `serial` / `smallserial` primary key runs out at 2.1 billion |
 
 The Postgres-only rules (GM002, GM007, GM008, GM011, GM017) run when the dialect is `postgres`. A table created in the
 same migration is empty, so the lock rules skip it.
