@@ -90,11 +90,11 @@ def category_from_name(name: str) -> str | None:
     if not t:
         return None
     if _has(t, "date", "of", "birth") or _has(t, "birth", "date") or any(w in t for w in (
-            "dob", "birthdate", "birthday", "geboortedatum")):
+            "dob", "birthdate", "birthday", "geboortedatum", "geburtsdatum")):
         return "dob"
     if any(w in t for w in _NEGATORS):
         return None
-    if any(w in t for w in ("password", "passwd", "pwd", "passphrase", "wachtwoord")):
+    if any(w in t for w in ("password", "passwd", "pwd", "passphrase", "wachtwoord", "passwort")):
         return "password"
     if _has(t, "private", "key") or _has(t, "ssh", "key"):
         return "private_key"
@@ -110,7 +110,7 @@ def category_from_name(name: str) -> str | None:
         return "email"
     if any(w in t for w in ("ip", "ipv4", "ipv6", "ipaddr")) or _has(t, "remote", "addr"):
         return "ip"
-    if any(w in t for w in ("iban", "rekeningnummer")) or _has(t, "bank", "account"):
+    if any(w in t for w in ("iban", "rekeningnummer", "kontonummer")) or _has(t, "bank", "account"):
         return "iban"
     if any(w in t for w in ("bsn", "burgerservicenummer")):
         return "bsn"
@@ -123,13 +123,15 @@ def category_from_name(name: str) -> str | None:
             or any(w in t for w in ("pan", "ccnum", "cvv", "cvc"))):
         return "card"
     if any(w in t for w in ("phone", "mobile", "telephone", "tel", "msisdn", "cellphone", "telefoon",
-                            "telefoonnummer")):
+                            "telefoonnummer", "telefon", "telefonnummer", "handynummer")):
         return "phone"
     if any(w in t for w in ("postcode", "zip", "zipcode", "postal")):
         return "postcode"
-    if any(w in t for w in ("address", "street", "adres", "straat")):
+    if any(w in t for w in ("address", "street", "adres", "straat", "strasse", "anschrift", "wohnadresse")):
         return "address"
-    if (any(w in t for w in ("surname", "achternaam", "voornaam")) or _has(t, "first", "name")
+    if (any(w in t for w in (
+            "surname", "achternaam", "voornaam", "vorname", "nachname", "familienname"))
+            or _has(t, "first", "name")
             or _has(t, "last", "name") or _has(t, "full", "name") or _has(t, "given", "name")
             or _has(t, "family", "name") or _has(t, "maiden", "name")):
         return "person_name"
