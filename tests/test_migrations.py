@@ -55,6 +55,10 @@ def rules_of(sql, dialect="postgres", **kw):
     ("REFRESH MATERIALIZED VIEW daily_sales", "GM016", "warn"),
     ("LOCK TABLE orders IN ACCESS EXCLUSIVE MODE", "GM015", "warn"),
     ("LOCK orders", "GM015", "warn"),
+    ("VACUUM FULL orders", "GM013", "error"),
+    ("VACUUM (FULL, ANALYZE) orders", "GM013", "error"),
+    ("CLUSTER orders", "GM013", "error"),
+    ("REINDEX TABLE orders", "GM013", "error"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -81,6 +85,9 @@ def test_each_rule_fires(sql, rule, severity):
     "CREATE TABLE IF NOT EXISTS t (a numeric, b varchar(10), c text, d timestamptz)",
     "REFRESH MATERIALIZED VIEW CONCURRENTLY daily_sales",
     "CREATE MATERIALIZED VIEW mv AS SELECT 1",
+    "VACUUM orders",
+    "VACUUM ANALYZE orders",
+    "REINDEX TABLE CONCURRENTLY orders",
 ])
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
@@ -168,6 +175,13 @@ def test_explicit_table_lock():
     assert rules_of("SELECT 'lock table orders' AS note")[0] == []
     assert rules_of("SELECT 1 -- lock table orders")[0] == []
     assert rules_of("LOCK TABLE orders", "snowflake")[0] == []
+
+
+def test_blocking_maintenance():
+    found, result = rules_of("VACUUM (FULL, ANALYZE) orders")
+    assert found == [("GM013", "error")] and result["findings"][0]["table"] == "orders"
+    assert rules_of("VACUUM orders")[0] == [] and rules_of("VACUUM orders")[1]["status"] == "ok"
+    assert rules_of("REINDEX TABLE orders", "snowflake")[0] == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
