@@ -898,6 +898,8 @@ Tokenizer failures use an explicitly labeled end-of-input fallback. See the
 [syntax-error guide](docs/features/lint-ci.md#sql-syntax-errors).
 
 For a copyable setup with two models, see the [dbt-style CI example](examples/dbt-ci/).
+For an Airflow DAG with a budget check and a data check, see the
+[Airflow example](examples/airflow/).
 
 ### Lint migrations
 
