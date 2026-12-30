@@ -104,6 +104,11 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
               'membership test ignores.',
               'Remove DISTINCT from the subquery: the engine then avoids a sort or hash of the '
               'duplicate keys.', 'mode=all (same rows)'),
+    "GV026": ("warn",
+              'A WHERE condition on the right table of a LEFT JOIN, compared with =, >, < or '
+              'IN, is never true for NULL and turns the join into an inner join.',
+              'Move the condition into the ON clause, or use an INNER JOIN if that is what you '
+              'mean.', 'none'),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "

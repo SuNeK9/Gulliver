@@ -826,3 +826,23 @@ def test_gv034_distinct_in_semi_join_is_info(sql):
 ])
 def test_gv034_distinct_in_semi_join_stays_quiet(sql):
     assert "GV034" not in rules(sql)
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from users u left join events e on e.user_id = u.id where e.kind = 'paid'",
+    "select count(*) from users u left join events e on e.user_id = u.id where u.active = 1 and e.amount > 10",
+    "select count(*) from users u left outer join events e on e.user_id = u.id where e.kind in ('paid', 'free')",
+])
+def test_gv026_filtered_left_join_warns(sql):
+    assert rules(sql)["GV026"] == "warn"
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from users u left join events e on e.user_id = u.id",
+    "select count(*) from users u left join events e on e.user_id = u.id where e.id is null",
+    "select count(*) from users u left join events e on e.user_id = u.id where coalesce(e.kind, '') = ''",
+    "select count(*) from users u join events e on e.user_id = u.id where e.kind = 'paid'",
+    "select count(*) from users u left join events e on e.user_id = u.id where u.country = 'NL'",
+])
+def test_gv026_filtered_left_join_stays_quiet(sql):
+    assert "GV026" not in rules(sql)
