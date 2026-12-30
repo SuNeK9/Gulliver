@@ -108,7 +108,7 @@ def category_from_name(name: str) -> str | None:
         return "credential"
     if any(w in t for w in ("email", "mail")) or _has(t, "e", "mail"):
         return "email"
-    if any(w in t for w in ("ip", "ipv4", "ipv6", "ipaddr")) or _has(t, "remote", "addr"):
+    if any(w in t for w in ("ip", "ipv4", "ipv6", "ipaddr")) or _has(t, "remote", "addr") or _has(t, "mac", "address"):
         return "ip"
     if any(w in t for w in ("iban", "rekeningnummer")) or _has(t, "bank", "account"):
         return "iban"
@@ -128,6 +128,8 @@ def category_from_name(name: str) -> str | None:
     if any(w in t for w in ("postcode", "zip", "zipcode", "postal")):
         return "postcode"
     if any(w in t for w in ("address", "street", "adres", "straat")):
+        if any(w in t for w in ("contract", "wallet", "memory")):
+            return None
         return "address"
     if (any(w in t for w in ("surname", "achternaam", "voornaam")) or _has(t, "first", "name")
             or _has(t, "last", "name") or _has(t, "full", "name") or _has(t, "given", "name")
