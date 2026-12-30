@@ -775,6 +775,9 @@ GV005 [returns exactly the same rows]
   why:    Filters the raw column ts by range, so partitions, indexes and min/max statistics can skip data. ts is TIMESTAMP, so the rows are the same.
 ```
 
+Each change carries a guarantee (`same`, `assumes`, `nulls` or `changes`). Details and all flags:
+[docs/features/fix.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/fix.md).
+
 | Rewrite | Rule | Guarantee | Default |
 |---|---|---|---|
 | `DATE(ts) = d`, `ts::date`, `TO_DATE(ts)`, `DATE_TRUNC(day/month/quarter/year, ts)`, `YEAR(ts)`, `EXTRACT(YEAR ...)` with `=`, `<`, `<=`, `>`, `>=`, `BETWEEN` → a range on the raw column | GV005 | `same` when the connection shows the column is a DATE or a TIMESTAMP without time zone | yes |
