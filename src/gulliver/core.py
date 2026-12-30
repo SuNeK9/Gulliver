@@ -853,7 +853,7 @@ def _run(settings: Settings, sql: str, connection: str | None, max_rows: int | N
 
 # -- receipts and approvals ------------------------------------------------------------
 def get_receipt(settings: Settings, receipt_id: str, fmt: str = "markdown") -> dict[str, Any]:
-    from .receipts import render_markdown
+    from .receipts import render_html, render_markdown
 
     store = _store(settings)
     if receipt_id in ("latest", "last"):
@@ -865,6 +865,9 @@ def get_receipt(settings: Settings, receipt_id: str, fmt: str = "markdown") -> d
         return _error(f"No receipt '{receipt_id}'.", "Use the receipt_id returned by preflight, rehearse or run.")
     if fmt == "json":
         return {"status": "ok", "receipt": rec, "next_step": "Share it with the human if they asked for proof."}
+    if fmt == "html":
+        return {"status": "ok", "receipt_id": rec.get("receipt_id"), "html": render_html(rec),
+                "next_step": "Send this HTML page to the human if they asked for proof."}
     return {"status": "ok", "receipt_id": rec.get("receipt_id"), "markdown": render_markdown(rec),
             "next_step": "Show this markdown to the human."}
 
