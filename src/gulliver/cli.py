@@ -493,8 +493,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dialect", default=None, choices=sorted(DIALECTS),
                    help="duckdb, postgres, bigquery, snowflake, clickhouse or sqlite (default duckdb)")
 
-    p = sub.add_parser("tools", help="Print tool definitions for MCP, OpenAI or Gemini function calling")
-    p.add_argument("--format", choices=["mcp", "openai", "gemini"], default="mcp")
+    p = sub.add_parser("tools", help="Print tool definitions for MCP, OpenAI, Gemini or Anthropic function calling")
+    p.add_argument("--format", choices=["mcp", "openai", "gemini", "anthropic"], default="mcp")
     p.add_argument("--toolset", default="all",
                    help="all (default), lean, core, pipeline, or a comma list of core, pipeline and tool names")
 
