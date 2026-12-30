@@ -346,6 +346,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("run", help="Run the full query inside the budget")
     _add_sql_args(p)
     p.add_argument("--max-rows", type=int, default=None)
+    p.add_argument("--format", choices=["receipt", "csv", "jsonl"], default="receipt",
+                   help="Output format: receipt (default), or the preview rows as csv / jsonl")
+    p.add_argument("-o", "--output", metavar="PATH", help="Write the output (preview or receipt) to PATH")
     p.add_argument("--allow-write", action="store_true", help="Allow CREATE/INSERT ... SELECT "
                                                              "(the connection must allow it too)")
 
@@ -837,6 +840,17 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         elif args.command == "run":
             result = core.run(settings, _read_sql(args), connection=conn, max_rows=args.max_rows,
                               allow_write=args.allow_write)
+            if (getattr(args, "format", "receipt") in ("csv", "jsonl") and not args.json
+                    and result.get("status") in ("ok", "warn")):
+                from .receipts import render_preview
+
+                text = render_preview(result, args.format)
+                _write_output(args, text)
+                if not args.output:
+                    print(text, end="")
+                if result.get("receipt_id"):
+                    print(f"receipt: {result['receipt_id']}", file=sys.stderr)
+                return EXIT.get(str(result.get("status")), 1)
         elif args.command == "receipt":
             if args.list:
                 if args.receipt_id != "latest":

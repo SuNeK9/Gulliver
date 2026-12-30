@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import json
 from typing import Any
 
 from .core import _fmt_bytes, _fmt_usd
@@ -188,3 +191,20 @@ def render_markdown(rec: dict[str, Any]) -> str:
 
     lines += [f"**Next step:** {rec.get('next_step', '')}", ""]
     return "\n".join(lines)
+
+
+def render_preview(rec: dict[str, Any], fmt: str = "csv") -> str:
+    """The masked preview rows of a run as CSV or JSON lines."""
+    columns = list(rec.get("columns") or [])
+    preview = rec.get("preview") or []
+    if not columns and preview:
+        columns = list(preview[0].keys())
+    if fmt == "jsonl":
+        return "".join(json.dumps({c: row.get(c) for c in columns}, default=str, ensure_ascii=False) + "\n"
+                       for row in preview)
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(columns)
+    for row in preview:
+        writer.writerow([row.get(c) for c in columns])
+    return buf.getvalue()
