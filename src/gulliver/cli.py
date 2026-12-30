@@ -131,6 +131,25 @@ def _print_human(result: dict[str, Any]) -> None:
             print(f"note: {note}")
         print(f"\nnext: {result.get('next_step', '')}")
         return
+    if "pending" in result and isinstance(result["pending"], list):
+        pending = result["pending"]
+        if not pending:
+            print(result.get("message", "No pending approvals."))
+        else:
+            id_w = max(len("receipt_id"), *(len(str(p.get("receipt_id") or "")) for p in pending))
+            req_w = max(len("requester"), *(len(str(p.get("requester") or "")) for p in pending))
+            costs = [core._fmt_usd(p.get("estimated_cost_usd")) for p in pending]
+            cost_w = max(len("cost"), *(len(c) for c in costs))
+            print(f"{'receipt_id':{id_w}}  {'requester':{req_w}}  {'cost':>{cost_w}}  sql")
+            for p, cost_str in zip(pending, costs, strict=True):
+                print(
+                    f"{str(p.get('receipt_id') or ''):{id_w}}  "
+                    f"{str(p.get('requester') or ''):{req_w}}  "
+                    f"{cost_str:>{cost_w}}  "
+                    f"{p.get('sql_preview') or ''}"
+                )
+        print(f"\nnext: {result.get('next_step', '')}")
+        return
     if "tables" in result and isinstance(result["tables"], list):
         print(f"{'table':40} {'rows':>14} {'bytes':>12}  partitioned_by")
         for t in result["tables"]:
@@ -394,9 +413,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--format", choices=["markdown", "json"], default="markdown")
     p.add_argument("-o", "--output", metavar="PATH", help="Also write the receipt (in --format) to PATH")
 
-    p = sub.add_parser("approve", help="(Human) approve a run that is over the auto-approve limit")
-    p.add_argument("receipt_id")
-    p.add_argument("--note", default="")
+    p = sub.add_parser("approve", help="(Human) approve a run, or --list pending approval requests")
+    p.add_argument("receipt_id", nargs="?", help="Receipt ID to approve (omit when using --list)")
+    p.add_argument("--list", action="store_true", help="List pending approval requests instead of approving one")
+    p.add_argument("--note", default=None, help="Optional note recorded on the approval")
 
     p = sub.add_parser("demo", help="Create a demo DuckDB database (5M events) to try Gulliver")
     p.add_argument("path", nargs="?", default="gulliver_demo.duckdb")
@@ -907,7 +927,16 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
                             else json.dumps(result["receipt"], indent=2, default=str) + "\n")
                     _write_output(args, text)
         elif args.command == "approve":
-            result = core.approve(settings, args.receipt_id, note=args.note)
+            if args.list:
+                if args.receipt_id is not None:
+                    parser.error("approve --list does not take a receipt ID")
+                if args.note is not None:
+                    parser.error("approve --list does not take --note")
+                result = core.list_pending_approvals(settings, connection=conn)
+            else:
+                if not args.receipt_id:
+                    parser.error("provide a receipt ID, or use --list to list pending approvals")
+                result = core.approve(settings, args.receipt_id, note=args.note or "")
         else:  # pragma: no cover - argparse guards this
             parser.error(f"unknown command {args.command}")
             return 2

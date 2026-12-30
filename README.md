@@ -422,7 +422,8 @@ Credentials never go in the config: Gulliver uses each engine's own environment 
   `allow_write` **and** a human set `allow_write = true` on that connection. Rehearsals never write.
 - **Budgets fail closed.** Over the per-query, per-day, per-session, per-agent, bytes or runtime limit means
   `block`. Money above the approval limit needs `gulliver approve <receipt_id>`, a CLI command for humans that is
-  not exposed as an MCP tool (or, when the human turned it on, a form in the MCP client that the agent cannot fill).
+  not exposed as an MCP tool (list pending requests with `gulliver approve --list`, or turn on a form in the MCP
+  client that the agent cannot fill).
 - **Rows are data, not instructions.** Run results are marked `untrusted: true`, secrets are masked, personal
   data is flagged, and text that reads like instructions to an AI is listed in `data_warnings`.
 - **Engine-side caps** where they exist: BigQuery `maximum_bytes_billed`, Snowflake and Postgres statement timeouts,
@@ -1043,6 +1044,7 @@ gulliver run SQL [--max-rows N] [--allow-write]
 gulliver receipt [ID|latest] [--format markdown|json] [-o PATH]
 gulliver receipt --list [--limit 20] [--status S] [--action A] [--connection C] [--json]
 gulliver approve ID [--note TEXT]     (human only)
+gulliver approve --list [--json]      (human only) list pending requests from the last 24 hours, newest first
 gulliver demo [PATH] [--events N] [--overwrite] create a demo DuckDB database
 gulliver lineage --models DIR | --manifest FILE [--format openlineage|mermaid] [--namespace NS]
 gulliver impact TABLE[.COLUMN] --models DIR | --manifest FILE
