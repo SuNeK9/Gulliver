@@ -27,6 +27,13 @@ def _range(pred: dict[str, Any] | None, fmt) -> str:
     return fmt(value)
 
 
+def check_detail(check: dict[str, Any]) -> str:
+    """The check's Detail column, before escaping it for Markdown or XML."""
+    return ", ".join(f"{k}={v}" for k, v in check.items()
+                     if k not in ("check", "column", "passed", "samples", "samples_guard", "samples_skipped",
+                                  "sql", "sql_truncated"))
+
+
 def render_markdown(rec: dict[str, Any]) -> str:
     action = rec.get("action", "?")
     status = rec.get("status", "?")
@@ -151,9 +158,7 @@ def render_markdown(rec: dict[str, Any]) -> str:
     if rec.get("checks"):
         lines += ["## Data quality checks", "", "| Check | Column | Result | Detail |", "|---|---|---|---|"]
         for c in rec["checks"]:
-            detail = ", ".join(f"{k}={v}" for k, v in c.items()
-                               if k not in ("check", "column", "passed", "samples", "samples_guard", "samples_skipped",
-                                            "sql", "sql_truncated"))
+            detail = check_detail(c)
             detail = " ".join(detail.split()).replace("|", "\\|")   # one table row, whatever the values hold
             lines.append(f"| {c['check']} | {c.get('column') or ''} | {'pass' if c.get('passed') else 'FAIL'} | "
                          f"{detail} |")

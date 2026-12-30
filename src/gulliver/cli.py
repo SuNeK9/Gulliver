@@ -96,17 +96,44 @@ def _write_output(args: argparse.Namespace, text: str | None) -> None:
         write_output_file(path, text)
 
 
+def _check_summary(result: dict[str, Any]) -> str:
+    lines = [f"{'check':20} {'target':25} {'status':8} {'failed':>6}  {'receipt':12}  next_step"]
+    for t in result["targets"]:
+        rec = t.get("receipt_id") or ""
+        step = t.get("next_step", "")
+        lines.append(f"{t['name'][:20]:20} {t['target'][:25]:25} {t['status']:8} {t['failed']:>6}  {rec:12}  {step}")
+    lines.append(f"\nnext: {result.get('next_step', '')}")
+    return "\n".join(lines)
+
+
+def _emit_check(args: argparse.Namespace, result: dict[str, Any]) -> int:
+    if args.format == "junit":
+        from .junit import check_junit
+
+        text = check_junit(result, args.target)
+    elif args.json and not args.output:
+        return _emit(result, True)
+    elif result.get("all"):
+        text = _check_summary(result)
+    elif args.output and result.get("checks"):
+        from .receipts import render_markdown
+
+        text = render_markdown(result)
+    else:
+        return _emit(result, args.json)
+
+    if args.output:
+        write_output_file(args.output, text.rstrip("\n") + "\n")
+        if args.json:
+            return _emit(result, True)
+    else:
+        print(text)
+    return EXIT.get(result["status"], 1)
+
+
 def _print_human(result: dict[str, Any]) -> None:
     from .receipts import render_markdown
 
-    if result.get("all") and "targets" in result:
-        print(f"{'check':20} {'target':25} {'status':8} {'failed':>6}  {'receipt':12}  next_step")
-        for t in result["targets"]:
-            rec = t.get("receipt_id") or ""
-            step = t.get("next_step", "")
-            print(f"{t['name'][:20]:20} {t['target'][:25]:25} {t['status']:8} {t['failed']:>6}  {rec:12}  {step}")
-        print(f"\nnext: {result.get('next_step', '')}")
-        return
     if "markdown" in result:
         print(result["markdown"])
         return
@@ -497,6 +524,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--samples", type=int, choices=range(21), default=0,
                    help="Up to N offending values per failed unique/accepted/range/relationship check "
                         "(0-20; extra gated queries)")
+    p.add_argument("--format", choices=["receipt", "junit"], default="receipt",
+                   help="Show the usual receipt or JUnit XML for CI (default: receipt)")
+    p.add_argument("-o", "--output", metavar="PATH", help="Write the report to PATH")
 
     p = sub.add_parser("selftest", help="Check Gulliver itself: 'security' runs the bypass test set and the sandbox")
     p.add_argument("suite", choices=["security"])
@@ -827,6 +857,7 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
                                             max_change_pct=args.max_change, samples=args.samples,
                                             max_null=args.max_null, relationships=args.relationships,
                                             anomaly=args.anomaly)
+                return _emit_check(args, result)
             return _emit(result, args.json)
         if args.command == "calibration":
             from .calibration import calibration, render_calibration
