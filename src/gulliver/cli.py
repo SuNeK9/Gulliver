@@ -337,6 +337,7 @@ def build_parser() -> argparse.ArgumentParser:
                         "several statements. With --metadata the findings are ranked by table size")
 
     p = sub.add_parser("rules", help="List the lint rules (id, name, default severity, autofix)")
+    p.add_argument("rules", nargs="*", metavar="RULE", help="Explain only these rule ids (for example GV005 GM001)")
     p.add_argument("--format", choices=["text", "markdown", "json"], default="text",
                    help="Output format (default text; markdown = README table; --json = json)")
     p.add_argument("--family", choices=["scale", "migration", "dbt", "all"], default="scale",
