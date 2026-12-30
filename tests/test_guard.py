@@ -35,6 +35,7 @@ SLACK_WEBHOOK = "https://hooks.slack.com/" + "services/T00000000/B00000000/" + "
 TELEGRAM_BOT_TOKEN = "110201543:" + "A" + "b" * 34
 DATABRICKS_TOKEN = "dapi" + "0123456789abcdef" * 2
 SHOPIFY_TOKEN = "shpat_" + "0123456789abcdef" * 2
+DIGITALOCEAN_TOKEN = "dop_v1_" + "0123456789abcdef" * 4
 
 
 @pytest.fixture
@@ -105,6 +106,9 @@ def test_value_validators():
     assert guard.category_from_value(SHOPIFY_TOKEN) == "api_key"
     assert guard.category_from_value(SHOPIFY_TOKEN[:-1]) is None
     assert guard.category_from_value("shpca_" + "a" * 32) == "api_key"
+    assert guard.category_from_value(DIGITALOCEAN_TOKEN) == "api_key"
+    assert guard.category_from_value(DIGITALOCEAN_TOKEN[:-1]) is None
+    assert guard.category_from_value("dor_v1_" + "a" * 64) == "api_key"
     assert guard.category_from_value("postgresql://app:hunter2secret@db.internal:5432/prod") == "credential_url"
     assert guard.category_from_value("postgres://user:password@localhost/test") == "credential_url"
     assert guard.category_from_value("mysql://root:secret123@127.0.0.1:3306/app_db") == "credential_url"
@@ -562,4 +566,11 @@ def test_shopify_token_shapes_masked_in_text():
     text = f"key is {SHOPIFY_TOKEN} and text"
     masked, found = guard._redact_secret_shapes(text, "mask", b"salt")
     assert "[masked:api_key]" in masked and SHOPIFY_TOKEN not in masked
+    assert found == ["api_key"]
+
+
+def test_digitalocean_token_shapes_masked_in_text():
+    text = f"key is {DIGITALOCEAN_TOKEN} and text"
+    masked, found = guard._redact_secret_shapes(text, "mask", b"salt")
+    assert "[masked:api_key]" in masked and DIGITALOCEAN_TOKEN not in masked
     assert found == ["api_key"]
