@@ -1,74 +1,116 @@
-# `gulliver incremental`: rebuild only the rows that changed
+# `gulliver incremental`
 
-**The problem.** A model rebuilds the whole table on every run. Most rows did not change. `gulliver incremental`
-reads the SQL, says whether it can be incremental, generates the incremental SQL and the dbt config, and measures
-how many source rows a run would skip.
+**The problem.** Your hourly job reads every event again. Can it skip a full rebuild? A model can run
+incrementally if you can find new or changed rows and update just the results they affect.
 
-```bash
-gulliver incremental "select user_id, count(*) as n from events group by 1" --time-column ts --unique-key user_id --period 1d
-gulliver incremental -f models/user_ltv.sql --time-column ts --unique-key user_id --period 1d --lookback 1
-gulliver incremental "select * from events" --no-savings
-```
+Give Gulliver the model's `SELECT` or use `-f` for a SQL file. It suggests SQL and estimates how many
+rows you can skip. It never writes to your tables.
 
-MCP: `gulliver_incremental` (arguments `sql`, `connection`, `time_column`, `unique_key`, `period`, `lookback`).
+## One row per event
 
-## Strategies
-
-| Strategy | When | What it generates |
-|---|---|---|
-| `append` | no aggregation | read only rows newer than the target's max (merge on `unique_key` for late updates) |
-| `partition_overwrite` | grouped by a time grain | dbt `microbatch` config: recompute the recent periods plus `--lookback` |
-| `merge_recompute` | grouped (or windowed) by an entity key | recompute only the keys that got new rows, merge on the key |
-| `not_safe` | LIMIT, totals over everything, windows without PARTITION BY | keeps the full rebuild and says why (`status: warn`) |
-
-## Options
-
-- `--time-column C`: the column that says which rows are new (for example `ts`). Omit it to let Gulliver guess; the
-  result names where the column came from in `time_column_source`.
-- `--unique-key K`: one column, or a comma list, that identifies a row. It is needed for merge strategies and can
-  be omitted for append-only models.
-- `--period P`: how often the model runs or the recompute window, for example `1d` or `1h` (default `1d`).
-- `--lookback N`: extra periods to recompute for late data (0 or more, default 1).
-- `--no-savings`: do not query the source to measure the saving.
-
-## Example (demo database)
+Start in an empty directory. The demo has one event per second.
 
 ```bash
 gulliver demo demo.duckdb --events 100000
-export GULLIVER_DSN=demo.duckdb
-gulliver incremental "select user_id, count(*) as n from events group by 1" --time-column ts --unique-key user_id --period 1d
+```
+
+<details>
+<summary>Demo output</summary>
+
+```json
+{
+  "status": "ok",
+  "path": "demo.duckdb",
+  "created": true,
+  "tables": {
+    "events": 100000,
+    "users": 100000
+  },
+  "next_step": "Try: gulliver --dsn demo.duckdb inspect"
+}
+```
+
+</details>
+
+```bash
+gulliver --dsn demo.duckdb incremental "SELECT event_id, ts FROM events" \
+  --time-column ts --unique-key event_id --period 1h --lookback 0
 ```
 
 ```text
-Strategy: merge_recompute
-  note: Add CURRENT_TIMESTAMP AS _gv_loaded_at (or the max source time) to the output so the model knows its last run, or replace the cutoff with your own.
+Strategy: append
 
 -- incremental SQL
 SELECT
-  user_id,
-  COUNT(*) AS n
-FROM (SELECT * FROM events WHERE user_id IN (SELECT DISTINCT user_id FROM events WHERE ts > :last_loaded_at)) AS events
-GROUP BY
-  1
+  event_id,
+  ts
+FROM (SELECT * FROM events WHERE ts > :last_loaded_at) AS events
+```
 
+<details>
+<summary>Generated dbt model</summary>
+
+```sql
 -- dbt model
 {{
   config(
     materialized='incremental',
     incremental_strategy='merge',
-    unique_key='user_id'
+    unique_key='event_id'
   )
 }}
-...
-savings: Each run would read about 100,000 of 100,000 source rows (0.0% fewer).
+
+{% if is_incremental() %}
+SELECT
+  event_id,
+  ts
+FROM (SELECT * FROM events WHERE ts > (SELECT MAX(ts) FROM {{ this }})) AS events
+{% else %}
+SELECT event_id, ts FROM events
+{% endif %}
 ```
 
-The output also has the dbt model text, with `{% if is_incremental() %}` and the cutoff taken from
-`MAX(_gv_loaded_at)`.
+</details>
 
-## Savings and limits
+```text
+savings: Each run would read about 3,600 of 100,000 source rows (96.4% fewer).
 
-With a connection it measures the saving with one budget-checked count query. On billed engines it compares dry-run
-bytes too, and says when you need to partition or cluster the source to turn fewer rows into less money. `--no-savings`
-skips that query. It never writes data and does not edit your files. SQLite and ClickHouse models return a clear
-error or warning instead of generated SQL. Prove the incremental result against the full model with `gulliver diff`.
+next: Review the generated SQL, then prove it with gulliver_diff: compare the full model with the incremental result for the same period.
+```
+
+- The **time column** (`--time-column ts`) tells Gulliver which source rows are new. Here `append` reads
+  events after `:last_loaded_at`, the latest timestamp already loaded. It misses late events with older timestamps.
+- The **unique key** (`--unique-key event_id`) identifies one output row. With a key, the dbt model
+  uses `merge` to replace a matching row. Without one, it appends each row it reads. Separate key columns
+  with commas.
+- `--period 1h --lookback 0` counts events in the last hour of the data. The defaults are one day plus
+  one extra period. Use `--no-savings` to skip the count.
+
+For daily totals, `partition_overwrite` rebuilds recent days. `--lookback` sets how many extra batches
+dbt rebuilds for late data. It does not move the `append` cutoff. For totals by user, `merge_recompute`
+reads the full history of users with new events. That can cost more than the row estimate suggests.
+
+## When to keep the full rebuild
+
+```bash
+gulliver --dsn demo.duckdb incremental "SELECT event_id, ts FROM events LIMIT 10" --time-column ts
+```
+
+```text
+Strategy: not_safe
+  reason: The model has a LIMIT, so new rows can change which rows are kept.
+
+next: Keep the full rebuild: The model has a LIMIT, so new rows can change which rows are kept.
+```
+
+A total over all rows or a window without `PARTITION BY` also gives `not_safe`. If Gulliver cannot
+find a time column by name, pass `--time-column`. This command does not support SQLite or ClickHouse.
+
+## What an agent sees
+
+The MCP tool `gulliver_incremental` requires only `sql`. Optional arguments are `time_column`,
+`unique_key` (a list), `period`, `lookback` and `connection`. The CLI shows the same fields with `--json`.
+
+Read `strategy`, `notes` and `next_step`. On `ok`, look for `incremental_sql`, a `dbt_model` when possible
+and `savings` with a connection. Compare the full and incremental results for the same period with
+`gulliver_diff`. On `not_safe`, the agent gets `status: warn` and `reasons` instead of a rewrite.
