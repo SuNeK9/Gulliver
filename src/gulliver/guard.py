@@ -92,13 +92,14 @@ def category_from_name(name: str) -> str | None:
     if (_has(t, "date", "of", "birth") or _has(t, "birth", "date") or any(w in t for w in (
             "dob", "birthdate", "birthday", "geboortedatum", "geburtsdatum")) or _has(t, "fecha", "nacimiento")
             or _has(t, "date", "naissance")
-            or _has(t, "date", "de", "naissance")):
+            or _has(t, "date", "de", "naissance"))
+            or _has(t, "data", "nascimento")):
         return "dob"
     if any(w in t for w in _NEGATORS):
         return None
     if (any(w in t for w in ("password", "passwd", "pwd", "passphrase", "wachtwoord", "passwort", "contrasena"))
             or _has(t, "mot", "de", "passe")
-            or _has(t, "mot", "passe")):
+            or _has(t, "mot", "passe", "senha")):
         return "password"
     if _has(t, "private", "key") or _has(t, "ssh", "key"):
         return "private_key"
@@ -110,7 +111,7 @@ def category_from_name(name: str) -> str | None:
         return "token"
     if "credential" in t or "credentials" in t:
         return "credential"
-    if any(w in t for w in ("email", "mail", "correo", "courriel")) or _has(t, "e", "mail"):
+    if any(w in t for w in ("email", "mail", "correo", "courriel", "correio")) or _has(t, "e", "mail"):
         return "email"
     if any(w in t for w in ("ip", "ipv4", "ipv6", "ipaddr")) or _has(t, "remote", "addr"):
         return "ip"
@@ -118,7 +119,7 @@ def category_from_name(name: str) -> str | None:
         return "iban"
     if any(w in t for w in ("bsn", "burgerservicenummer")):
         return "bsn"
-    if any(w in t for w in ("ssn", "nino")) or _has(t, "social", "security") or _has(t, "national", "id"):
+    if any(w in t for w in ("ssn", "nino", "cpf")) or _has(t, "social", "security") or _has(t, "national", "id"):
         return "ssn"
     if "passport" in t:
         return "passport"
@@ -127,12 +128,12 @@ def category_from_name(name: str) -> str | None:
             or any(w in t for w in ("pan", "ccnum", "cvv", "cvc"))):
         return "card"
     if any(w in t for w in ("phone", "mobile", "telephone", "tel", "msisdn", "cellphone", "telefoon",
-                            "telefoonnummer", "telefon", "telefonnummer", "handynummer", "telefono", "celular", "movil")):
+                            "telefoonnummer", "telefon", "telefonnummer", "handynummer", "telefono", "celular", "movil", "telefone", "celular", "fone")):
         return "phone"
     if (any(w in t for w in ("postcode", "zip", "zipcode", "postal"))
             or _has(t, "code", "postal")):
         return "postcode"
-    if any(w in t for w in ("address", "street", "adres", "straat", "strasse", "anschrift", "wohnadresse", "direccion", "domicilio", "calle", "adresse")):
+    if any(w in t for w in ("address", "street", "adres", "straat", "strasse", "anschrift", "wohnadresse", "direccion", "domicilio", "calle", "adresse", "endereco", "rua", "logradouro")):
         return "address"
     if (any(w in t for w in (
             "surname", "achternaam", "voornaam", "vorname", "nachname", "familienname", "nombre", "nombres", "apellido", "apellidos"))
