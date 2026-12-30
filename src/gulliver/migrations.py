@@ -68,6 +68,7 @@ RULES = {
     "GM015": "explicit-table-lock",
     "GM013": "blocking-maintenance",
     "GM022": "logged-switch-rewrite",
+    "GM014": "volatile-default",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -137,11 +138,14 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
     "GM022": ("warn", "SET UNLOGGED / SET LOGGED rewrites the whole table under an exclusive lock; an unlogged "
                       "table also loses rows after a crash (Postgres).",
               "Create the table with the setting you need; do not switch an existing table."),
+    "GM014": ("warn", "A new column with a volatile DEFAULT (or a serial type) differs per row, so Postgres rewrites "
+                      "the whole table under an exclusive lock.",
+              "Add the column without a default, set the default for new rows, then fill old rows in batches."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
 NEW_TABLE_SKIPS = frozenset({"GM001", "GM002", "GM003", "GM005", "GM007", "GM008", "GM009", "GM012"})
-POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM017", "GM018", "GM016", "GM015", "GM013", "GM022"})
+POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM017", "GM018", "GM016", "GM015", "GM013", "GM022", "GM014"})
 BIG_TABLE_ROWS = 1_000_000
 SMALL_TABLE_ROWS = 10_000
 MAX_FINDINGS = 200
@@ -251,6 +255,24 @@ def _risky_column_type(dtype: exp.DataType | None) -> bool:
         exp.DataType.Type.MONEY, exp.DataType.Type.CHAR, exp.DataType.Type.TIMESTAMP)
 
 
+def _volatile_default(column: exp.ColumnDef) -> str | None:
+    dtype = column.args.get("kind")
+    if isinstance(dtype, exp.DataType) and dtype.this in (
+            exp.DataType.Type.SERIAL, exp.DataType.Type.BIGSERIAL, exp.DataType.Type.SMALLSERIAL):
+        return dtype.sql().lower()
+    for kind in _constraint_kinds(column):
+        if isinstance(kind, exp.DefaultColumnConstraint) and kind.this is not None:
+            expr = kind.this
+            if isinstance(expr, exp.Uuid):
+                return "gen_random_uuid()"
+            if isinstance(expr, exp.Rand):
+                return "random()"
+            if isinstance(expr, exp.Anonymous) and expr.name.lower() in (
+                    "uuid_generate_v4", "clock_timestamp", "nextval"):
+                return expr.sql().lower()
+    return None
+
+
 def _is_not_null(column: exp.ColumnDef) -> bool:
     for kind in _constraint_kinds(column):
         if isinstance(kind, exp.PrimaryKeyColumnConstraint):
@@ -292,6 +314,11 @@ def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple]:
                     dtype = action.args["kind"]
                     out.append(("GM018", f"{shown}: column {col} has type {dtype.sql(dialect=dialect)}: money, "
                                          "char(n) and timestamp without time zone are risky", table))
+                volatile = _volatile_default(action)
+                if volatile:
+                    out.append(("GM014", f"{shown}: new column {col} has a volatile default ({volatile}) that "
+                                         "differs per row, so Postgres rewrites the whole table under an "
+                                         "exclusive lock", table))
                 if not action.args.get("exists"):
                     out.append(("GM006", f"{shown}: ADD COLUMN {col} has no IF NOT EXISTS", table))
             elif isinstance(action, exp.Drop):

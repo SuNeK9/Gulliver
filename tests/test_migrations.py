@@ -61,6 +61,8 @@ def rules_of(sql, dialect="postgres", **kw):
     ("REINDEX TABLE orders", "GM013", "error"),
     ("ALTER TABLE orders SET UNLOGGED", "GM022", "warn"),
     ("ALTER TABLE orders SET LOGGED", "GM022", "warn"),
+    ("ALTER TABLE orders ADD COLUMN IF NOT EXISTS ref uuid DEFAULT gen_random_uuid()", "GM014", "warn"),
+    ("ALTER TABLE orders ADD COLUMN IF NOT EXISTS x bigserial", "GM014", "warn"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -73,7 +75,6 @@ def test_each_rule_fires(sql, rule, severity):
     "ALTER TABLE t ADD COLUMN IF NOT EXISTS x int NOT NULL DEFAULT 0",
     "ALTER TABLE t ADD COLUMN IF NOT EXISTS x int",
     "ALTER TABLE t ADD COLUMN IF NOT EXISTS x int GENERATED ALWAYS AS IDENTITY NOT NULL",
-    "ALTER TABLE t ADD COLUMN IF NOT EXISTS id serial PRIMARY KEY",
     "CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON t (a)",
     "DROP INDEX CONCURRENTLY IF EXISTS i",
     "ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES u (id) NOT VALID",
@@ -91,6 +92,8 @@ def test_each_rule_fires(sql, rule, severity):
     "VACUUM ANALYZE orders",
     "REINDEX TABLE CONCURRENTLY orders",
     "ALTER TABLE orders SET (fillfactor = 70)",
+    "ALTER TABLE t ADD COLUMN IF NOT EXISTS c timestamptz DEFAULT now()",
+    "CREATE TABLE IF NOT EXISTS t (id uuid DEFAULT gen_random_uuid())",
 ])
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
@@ -193,6 +196,17 @@ def test_logged_switch_rewrite():
     _, logged = rules_of("ALTER TABLE orders SET LOGGED")
     assert "rows can be lost" not in logged["findings"][0]["message"]
     assert rules_of("ALTER TABLE orders SET UNLOGGED", "snowflake")[0] == []
+
+
+def test_volatile_default():
+    for default in ("gen_random_uuid()", "uuid_generate_v4()", "random()", "clock_timestamp()", "nextval('s')"):
+        found, _ = rules_of(f"ALTER TABLE orders ADD COLUMN IF NOT EXISTS ref uuid DEFAULT {default}")
+        assert ("GM014", "warn") in found, default
+    for dtype in ("serial", "bigserial", "smallserial"):
+        found, _ = rules_of(f"ALTER TABLE orders ADD COLUMN IF NOT EXISTS id {dtype}")
+        assert ("GM014", "warn") in found, dtype
+    assert rules_of("ALTER TABLE orders ADD COLUMN IF NOT EXISTS x uuid DEFAULT gen_random_uuid()",
+                    "snowflake")[0] == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
