@@ -16,7 +16,7 @@ DuckDB engine instead (then no query needs approval).
 From this folder (`examples/langgraph`):
 
 ```bash
-python -m pip install gulliver-mcp==0.8.0
+python -m pip install gulliver-mcp==0.9.0
 gulliver demo demo.duckdb --events 100000
 python -m pip install -r requirements.txt
 ollama pull llama3.1
@@ -56,7 +56,7 @@ receipts) and create the demo database again.
 - `billed_server.py` starts the Gulliver MCP server with the demo price. It is the only
   demo-only part.
 
-The same pattern works with a real warehouse: remove `--demo-billing` (use the
+The same pattern works with a real warehouse: add `--no-demo-billing` (it uses the
 `gulliver mcp --toolset core` command), set your connection in `gulliver.toml`, and keep
 the interceptor. On a billed warehouse Gulliver answers `needs_approval` on its own when
 the estimate is over `approval_over_usd`. With a client that supports MCP elicitation,
@@ -65,7 +65,7 @@ the client instead (see `docs/features/mcp-native.md`).
 
 ## Versions tested with
 
-- Gulliver 0.8.0
+- Gulliver 0.9.0
 - Python 3.12 / 3.14
 - `langgraph==1.3.6`
 - `langchain-mcp-adapters==0.3.2`
@@ -74,4 +74,4 @@ the client instead (see `docs/features/mcp-native.md`).
 
 What was checked: the approval interceptor and the JSON parsing have unit tests
 (`tests/test_langgraph_example.py`). The full live model run was not checked in this
-environment (no Ollama server on Windows).
+environment.

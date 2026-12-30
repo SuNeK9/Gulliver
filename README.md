@@ -34,14 +34,16 @@ An open-source MCP server and CLI that gives AI agents a dress rehearsal for SQL
 
 <p align="center">Works with <b>Claude Code</b>, <b>Codex</b>, <b>Cursor</b>, <b>Gemini CLI</b>, Claude Desktop, VS Code, Windsurf and any MCP client, on <b>DuckDB</b>, <b>Postgres</b>, <b>SQLite</b>, <b>ClickHouse</b>, <b>BigQuery</b> and <b>Snowflake</b>.</p>
 
-### New in 0.8.0
+### New in 0.9.0
+
+Made with seven contributors. Thank you!
 
 | For your agent | For you |
 |---|---|
-| **A light tool list.** 4.5 KB to read instead of 51.3 KB, with every tool still one call away. | **`gulliver setup --all`** adds Gulliver to nine agents: Claude Code, Claude Desktop, Codex, Copilot CLI, Cursor, Gemini CLI, Kiro, VS Code and Windsurf. |
-| **"Did you mean".** A wrong table or column name comes back with the right one. | **`gulliver discover`** finds the databases of your project and writes the config. |
-| **Keys and likely joins** in `inspect`, so it joins on the right column. | **`gulliver health`** checks a Postgres database on 14 points, with a fix for each. |
-| **SQLite**, read-only in the engine itself, without a driver to install. | Listed in the official MCP Registry, together with PyPI and npm. |
+| **14 new lint rules** for joins, filters and limits that quietly go wrong or cost too much: 34 in total. | **12 new migration rules**: `VACUUM FULL`, volatile defaults, a missing `lock_timeout`, `GRANT ... TO PUBLIC` and more. |
+| **A result guard that knows more**: tokens of 15 more services, 13 more national numbers, and column names in seven more languages. | **`gulliver approve --list`** shows what waits for your yes, with the price and the SQL. |
+| **Translate** between eleven dialects, now with MySQL, Redshift, Databricks, Trino and T-SQL. | **Reports where you need them**: JUnit for `check`, Markdown for `diff`, HTML for receipts, CSV for `run`, `top` and `report`. |
+| **`gulliver tools --format anthropic`** and a [LangGraph example](https://github.com/laaielichter/Gulliver/blob/main/examples/langgraph) that asks before it scans. | **Shell completion**, "did you mean" for a typo, and [a page for every main command](https://github.com/laaielichter/Gulliver/blob/main/docs/features). |
 
 Everything that changed, also in earlier versions: [changelog](https://github.com/laaielichter/Gulliver/blob/main/CHANGELOG.md).
 
