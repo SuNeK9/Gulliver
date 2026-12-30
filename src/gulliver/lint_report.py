@@ -11,8 +11,10 @@
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
+import sys
 from typing import Any
 from urllib.parse import quote
 from xml.sax.saxutils import quoteattr as _quoteattr
@@ -604,6 +606,28 @@ def cli_fix(args: Any) -> int:
 def cli_rules(args: Any) -> int:
     fmt = getattr(args, "format", None) or "text"
     family = getattr(args, "family", None) or "scale"
+    wanted = [r.upper() for r in (getattr(args, "rules", None) or [])]
+    if wanted:
+        all_rules = {r["rule"]: r for r in family_rules("all")}
+        selected = []
+        for rid in wanted:
+            if rid in all_rules:
+                selected.append(all_rules[rid])
+                continue
+            close = difflib.get_close_matches(rid, sorted(all_rules), n=1, cutoff=0.5)
+            hint = f" Did you mean {close[0]}?" if close else ""
+            print(f"gulliver rules: unknown rule {rid}.{hint}", file=sys.stderr)
+            return 2
+        if args.json or fmt == "json":
+            print(json.dumps({**rules_result(), "rules": selected}, indent=2))
+        else:
+            for r in selected:
+                print(f"{r['rule']}  {r['name']}  (default severity: {r['default_severity']})")
+                print(f"  what: {r['description']}")
+                if r.get("fix"):
+                    print(f"  fix:  {r['fix']}")
+                print(f"  docs: {r['help_uri']}")
+        return 0
     if family != "scale":  # GM (migration) and GP (dbt project) rules; the default output is unchanged
         items = family_rules(family)
         if args.json or fmt == "json":
