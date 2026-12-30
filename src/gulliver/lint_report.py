@@ -81,6 +81,11 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
               "Move it to WHERE: the engine then filters rows before it groups them.", "none"),
     "GV020": ("warn", "An equality or inequality comparison with literal NULL gives NULL, never true.",
               "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).", "none"),
+    "GV032": ("warn",
+              'A BigQuery wildcard table name ending in * reads every matching table unless '
+              'the query filters on _TABLE_SUFFIX.',
+              "Add WHERE _TABLE_SUFFIX BETWEEN '20260101' AND '20260131' (or another suffix "
+              'filter).', 'none'),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "
