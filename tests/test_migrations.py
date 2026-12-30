@@ -44,6 +44,7 @@ def rules_of(sql, dialect="postgres", **kw):
     ("UPDATE t SET a = 1", "GM012", "warn"),
     ("DELETE FROM t", "GM012", "warn"),
     ("TRUNCATE t", "GM012", "warn"),
+    ("CREATE OR REPLACE TABLE orders AS SELECT 1 AS id", "GM020", "warn"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -62,7 +63,6 @@ def test_each_rule_fires(sql, rule, severity):
     "ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES u (id) NOT VALID",
     "ALTER TABLE t ALTER COLUMN a DROP NOT NULL",
     "CREATE TABLE IF NOT EXISTS t (a int NOT NULL)",
-    "CREATE OR REPLACE TABLE t (a int)",
     "CREATE TEMP TABLE scratch (a int)",
     "UPDATE t SET a = 1 WHERE id BETWEEN 1 AND 1000",
     "DELETE FROM t WHERE id < 10",
@@ -72,6 +72,19 @@ def test_each_rule_fires(sql, rule, severity):
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
     assert found == [] and result["status"] == "ok"
+
+
+def test_gm020_replace_table_rules():
+    for dialect in ("snowflake", "bigquery", "duckdb", "postgres"):
+        found, _ = rules_of("CREATE OR REPLACE TABLE orders AS SELECT 1 AS id", dialect)
+        assert found == [("GM020", "warn")]
+        found, _ = rules_of("CREATE OR REPLACE TABLE orders (id int)", dialect)
+        assert found == [("GM020", "warn")]
+    for sql in ("CREATE OR REPLACE VIEW v AS SELECT 1",
+                "CREATE OR REPLACE FUNCTION f() RETURNS int AS 'select 1' LANGUAGE sql",
+                "CREATE OR REPLACE TEMPORARY TABLE t (a int)"):
+        found, _ = rules_of(sql, "snowflake")
+        assert found == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
@@ -224,7 +237,7 @@ def test_cli(tmp_path, state, capsys, monkeypatch):
     assert json.loads(capsys.readouterr().out)["lint"] == []
     assert main(["rules", "--family", "migration", "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)["rules"]
-    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == 12
+    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == len(migrations.RULES)
     assert main(["rules", "--family", "all", "--format", "markdown"]) == 0
     out = capsys.readouterr().out
     assert "| GV001 |" in out and "| GM012 | full-table-write | warn |" in out and "| GP001 |" in out
