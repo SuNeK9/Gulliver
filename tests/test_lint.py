@@ -902,3 +902,28 @@ def test_gv033_fix_mentions_union_all_duplicates():
     stmt = classify("select id from events where user_id = 5 or email = 'x' limit 10")
     finding, = [f for f in _lint(stmt.select) if f.rule == "GV033"]
     assert "UNION ALL" in finding.fix and "IS DISTINCT FROM" in finding.fix
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from `p.analytics.events_*`",
+    "select count(*) from `p.analytics.events_*` where event = 'paid'",
+])
+def test_gv032_wildcard_table_without_suffix_warns(sql):
+    assert rules(sql, "bigquery")["GV032"] == "warn"
+
+
+@pytest.mark.parametrize("sql,dialect", [
+    ("select count(*) from `p.analytics.events_*` where _TABLE_SUFFIX between '20260101' and '20260131'", "bigquery"),
+    ("select count(*) from `p.analytics.events_*` where _TABLE_SUFFIX = '20260101'", "bigquery"),
+    ("select count(*) from `p.analytics.events`", "bigquery"),
+    ("select count(*) from events", "duckdb"),
+])
+def test_gv032_wildcard_table_stays_quiet(sql, dialect):
+    assert "GV032" not in rules(sql, dialect)
+
+
+def test_gv032_is_documented():
+    from gulliver.lint_report import rules as _docs
+    rule, = [r for r in _docs() if r["rule"] == "GV032"]
+    assert rule["name"] == "wildcard-table-without-suffix"
+    assert rule["default_severity"] == "warn"

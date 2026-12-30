@@ -104,6 +104,7 @@ and returns a counterexample when rows differ; a test is not a proof, so labels 
 | GV026 filtered-left-join | move the WHERE condition into ON, or use JOIN if you mean an inner join |
 | GV027 timestamp-between | use ts >= start AND ts < the day after the end |
 | GV033 or-across-columns | split OR across columns into UNION ALL, excluding rows that match both |
+| GV032 wildcard-table-without-suffix | filter `_TABLE_SUFFIX` on BigQuery wildcard tables |
 | GV020 null-comparison | use `IS NULL` / `IS NOT NULL`, or `IS NOT DISTINCT FROM` for NULL-safe equality; no autofix because results change |
 | GV024 limit-without-order | add `ORDER BY` before paging with `LIMIT ... OFFSET ...`, or use keyset pagination (`WHERE id > last_id ORDER BY id LIMIT n`); no autofix |
 | GV025 unordered-row-number | add `ORDER BY` inside `OVER (...)` (or use a named window with one); no autofix |

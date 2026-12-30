@@ -48,6 +48,7 @@ RULES = {
     "GV026": "filtered-left-join",
     "GV027": "timestamp-between",
     "GV033": "or-across-columns",
+    "GV032": "wildcard-table-without-suffix",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -810,6 +811,23 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
             f"OR over different columns ({names}) usually cannot use one index, so the engine may read the whole table.",
             "Split it into two queries with UNION ALL (add AND <first column> IS DISTINCT FROM <first value> "
             "to the second half, because a row that matches both would come back twice).", where.this)
+
+    # GV032 wildcard-table-without-suffix: BigQuery wildcard tables need a _TABLE_SUFFIX filter.
+    if dialect == "bigquery":
+        for table in tree.find_all(exp.Table):
+            if not (table.name or "").endswith("*"):
+                continue
+            suffix_used = any(
+                sel.args.get("where") is not None
+                and "_TABLE_SUFFIX" in sel.args["where"].sql(dialect=dialect).upper()
+                for sel in tree.find_all(exp.Select)
+            )
+            if suffix_used:
+                continue
+            add("GV032", "warn",
+                f"Wildcard table {table.sql(dialect=dialect)} reads every matching daily table "
+                "because _TABLE_SUFFIX is not filtered.",
+                "Add WHERE _TABLE_SUFFIX BETWEEN '20260101' AND '20260131' (or another suffix filter).", table)
 
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
