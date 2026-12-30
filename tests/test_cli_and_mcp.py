@@ -515,6 +515,47 @@ def test_build_demo_refuses_invalid_events_and_creates_no_file(tmp_path):
     assert not over.exists()
 
 
+def test_build_demo_seed_is_repeatable_and_changes_rows(tmp_path):
+    import duckdb
+
+    def rows(path):
+        con = duckdb.connect(str(path))
+        try:
+            return con.execute("select user_id, event_type, amount from events order by event_id").fetchall()
+        finally:
+            con.close()
+
+    default = tmp_path / "default.duckdb"
+    zero = tmp_path / "zero.duckdb"
+    one = tmp_path / "one.duckdb"
+    one_again = tmp_path / "one_again.duckdb"
+    assert build_demo(default, events=50, users=7)["status"] == "ok"
+    assert build_demo(zero, events=50, users=7, seed=0)["status"] == "ok"
+    assert build_demo(one, events=50, users=7, seed=1)["status"] == "ok"
+    assert build_demo(one_again, events=50, users=7, seed=1)["status"] == "ok"
+    base = rows(default)
+    assert rows(zero) == base
+    assert rows(one) == rows(one_again)
+    assert rows(one) != base
+
+    bad = tmp_path / "neg.duckdb"
+    res = build_demo(bad, events=10, users=5, seed=-1)
+    assert res["status"] == "error" and "--seed" in res["error"] and res["next_step"]
+    assert not bad.exists()
+
+
+def test_cli_demo_accepts_seed_and_refuses_negative(tmp_path, capsys):
+    ok = tmp_path / "seed.duckdb"
+    assert main(["demo", str(ok), "--events", "20", "--seed", "3", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["status"] == "ok" and data["seed"] == 3
+    bad = tmp_path / "neg.duckdb"
+    assert main(["demo", str(bad), "--events", "20", "--seed", "-1", "--json"]) == 1
+    data = json.loads(capsys.readouterr().out)
+    assert data["status"] == "error" and "--seed" in data["error"]
+    assert not bad.exists()
+
+
 def test_cli_demo_refuses_invalid_events(tmp_path, capsys):
     for bad in (-5, 0, MAX_EVENTS + 1):
         target = tmp_path / f"cli_{bad}.duckdb"

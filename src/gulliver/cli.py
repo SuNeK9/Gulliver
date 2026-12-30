@@ -402,6 +402,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("path", nargs="?", default="gulliver_demo.duckdb")
     p.add_argument("--overwrite", action="store_true", help="Replace PATH if it already exists")
     p.add_argument("--events", type=int, default=5_000_000, help="Number of generated events (default: 5000000)")
+    p.add_argument("--seed", type=int, default=0, help="Seed for the generated rows (default: 0)")
 
     def models_args(p: argparse.ArgumentParser, dialect_choices: list[str] | None = None) -> None:
         p.add_argument("--models", help="Folder with SQL models (*.sql, dbt-style refs allowed)")
@@ -564,7 +565,7 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
         if args.command == "demo":
             from .demo import build_demo
 
-            return _emit(build_demo(args.path, events=args.events, overwrite=args.overwrite), args.json)
+            return _emit(build_demo(args.path, events=args.events, overwrite=args.overwrite, seed=args.seed), args.json)
         if args.command == "discover":
             from . import discover
 
