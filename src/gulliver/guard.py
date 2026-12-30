@@ -203,6 +203,24 @@ def bsn_valid(text: str) -> bool:
     return total % 11 == 0
 
 
+def steuer_id_valid(text: str) -> bool:
+    s = text.strip()
+    if not re.fullmatch(r"[1-9]\d{10}", s):
+        return False
+    counts = {ch: s[:10].count(ch) for ch in set(s[:10])}
+    if sum(1 for c in counts.values() if c in (2, 3)) != 1 or any(c > 3 for c in counts.values()):
+        return False
+    product = 10
+    for ch in s[:10]:
+        total = (int(ch) + product) % 10
+        if total == 0:
+            total = 10
+        product = (2 * total) % 11
+    check = 11 - product
+    if check == 10:
+        check = 0
+    return int(s[10]) == check
+
 def phone_valid(text: str) -> bool:
     s = text.strip()
     if not s.startswith("+"):
@@ -245,6 +263,8 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
         return "card"
     if bsn_valid(s):
         return "bsn"
+    if steuer_id_valid(s):
+        return "ssn"
     if phone_valid(s):
         return "phone"
     if ip_valid(s):
