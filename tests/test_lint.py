@@ -640,3 +640,22 @@ def test_having_on_group_column_is_listed_with_rule_metadata():
     assert rule["default_severity"] == "info"
     assert rule["autofix"] == "none"
     assert "WHERE" in rule["fix"]
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from users where id in (select distinct user_id from events)",
+    "select count(*) from users where id not in (select distinct user_id from events)",
+    "select count(*) from users where exists (select distinct 1 from events where events.user_id = users.id)",
+    "select count(*) from users u where u.id in (select distinct e.user_id from events e)",
+])
+def test_gv034_distinct_in_semi_join_is_info(sql):
+    assert rules(sql)["GV034"] == "info"
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from users where id in (select user_id from events)",
+    "select count(*) from users where id in (select distinct user_id from events order by user_id limit 5)",
+    "select count(distinct user_id) from events",
+])
+def test_gv034_distinct_in_semi_join_stays_quiet(sql):
+    assert "GV034" not in rules(sql)
