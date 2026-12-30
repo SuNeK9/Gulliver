@@ -127,6 +127,10 @@ def category_from_name(name: str) -> str | None:
         return "phone"
     if any(w in t for w in ("postcode", "zip", "zipcode", "postal")):
         return "postcode"
+    if _has(t, "mac", "address"):
+        return "ip"
+    if any(w in t for w in ("contract", "wallet", "memory")) and any(w in t for w in ("address", "adres")):
+        return None
     if any(w in t for w in ("address", "street", "adres", "straat")):
         return "address"
     if (any(w in t for w in ("surname", "achternaam", "voornaam")) or _has(t, "first", "name")
