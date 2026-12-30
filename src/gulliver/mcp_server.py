@@ -819,7 +819,10 @@ def export_tools(fmt: str = "mcp", toolset: str | None = None) -> Any:
         return {"function_declarations": [
             {"name": t["name"], "description": t["description"],
              "parameters": _flatten_nullable(_strip_titles(t["inputSchema"]))} for t in tools]}
-    raise ValueError("format must be mcp, openai or gemini")
+    if fmt == "anthropic":
+        return [{"name": t["name"], "description": t["description"],
+                 "input_schema": _strip_titles(t["inputSchema"])} for t in tools]
+    raise ValueError("format must be mcp, openai, gemini or anthropic")
 
 
 def main(argv: list[str] | None = None) -> None:

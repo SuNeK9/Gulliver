@@ -196,6 +196,11 @@ def test_tool_export_formats():
     gemini = export_tools("gemini")
     text = json.dumps(gemini)
     assert "anyOf" not in text and "title" not in json.dumps(gemini["function_declarations"][0]["parameters"])
+    anthropic = export_tools("anthropic")
+    assert [t["name"] for t in anthropic] == [t["name"] for t in mcp_tools]
+    assert all(set(t) == {"name", "description", "input_schema"} for t in anthropic)
+    assert all(t["input_schema"]["type"] == "object" and "title" not in json.dumps(t["input_schema"]) for t in anthropic)
+    assert [t["name"] for t in export_tools("anthropic", "core")] == [t["name"] for t in export_tools("mcp", "core")]
 
 
 def test_mcp_server_lists_and_calls_tools(demo_db, state, monkeypatch):

@@ -252,8 +252,8 @@ front of it. A Host check alone is not authentication.
 
 ### Without MCP: OpenAI and Gemini function calling
 
-Every tool is also a CLI command with `--json`, and `gulliver tools --format openai` or `--format gemini` prints
-ready-made function-calling definitions for the OpenAI or Gemini APIs.
+Every tool is also a CLI command with `--json`, and `gulliver tools --format openai`, `--format gemini` or
+`--format anthropic` prints ready-made function-calling definitions for those APIs.
 
 ### More of MCP than tools
 
@@ -1058,7 +1058,7 @@ gulliver report [--days 30] [--format markdown|html] [-o FILE]   cost report: sp
 gulliver prune [--older-than 30d] [--keep-last N] [--dry-run]   clean up old receipts and expired approvals; keep-last must be at least 0
 gulliver discover [--write] [--test]   find the databases this project uses; --write makes a gulliver.toml without passwords
 gulliver setup [AGENT...] [--all] [--dry-run] [--force]   add the MCP server to your agents
-gulliver tools --format mcp|openai|gemini [--toolset lean|core|pipeline|all|NAMES]
+gulliver tools --format mcp|openai|gemini|anthropic [--toolset lean|core|pipeline|all|NAMES]
 gulliver mcp [--http] [--host HOST] [--port N] [--allowed-host NAME] [--toolset lean|core|pipeline|all|NAMES]   start the MCP server
 gulliver explain SQL [--analyze] [--no-indexes]   the plan as findings (GX001-GX005) and index candidates; --analyze only inside the gate
 gulliver health [--checks a,b] [--limit 25]   what is wrong in a Postgres database (GH001-GH014), with fixes for the human
