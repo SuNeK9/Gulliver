@@ -662,6 +662,23 @@ gulliver check --all                        # run all configured sections; exit 
 
 `--all` runs each configured check as defined; it accepts `-c`/`--connection` and `--samples`, but takes no check flags (`--where`, `--unique`, etc.).
 
+To publish checks in the CI test tab, run `gulliver check events --unique event_id --format junit -o checks.xml`
+or run all configured checks. This GitLab CI job publishes the report even when a check fails (exit code 4).
+
+```yaml
+data-quality:
+  script:
+    - gulliver check --all --format junit -o checks.xml
+  artifacts:
+    when: always
+    reports:
+      junit: checks.xml
+```
+
+Each table has one suite and each check in the receipt has one test case. Failures include the receipt's
+detail. Warnings and anomaly learning messages appear in `<system-out>` and keep the test green.
+Omit `-o` to print the XML. The default `--format receipt` keeps the usual receipt or `--all` summary.
+
 Or pass checks directly on the command line:
 
 ```bash
@@ -1032,6 +1049,8 @@ gulliver diff --left SQL --right SQL --key k1,k2 [--right-connection NAME] [--co
 gulliver translate SQL --to D [--from D] [--check] [-o PATH]
 gulliver incremental SQL [--time-column C] [--unique-key K] [--period 1d] [--lookback 1] [--no-savings]   lookback must be at least 0
 gulliver check TARGET [--where W] [--unique K] [--not-null C] [--max-null C=PCT] [--accepted C=a|b] [--range C=min:max] [--fresh C=24h] [--relationship C=TABLE.C] [--min-rows N] [--max-change PCT] [--samples 0-20] [--anomaly]
+               [--format receipt|junit] [-o PATH]
+gulliver check --all [--samples 0-20] [--format receipt|junit] [-o PATH]
 gulliver top [--source auto|receipts|pg_stat_statements|bigquery_jobs|snowflake_history|csv:FILE|jsonl:FILE]
              [--file PATH] [--days 7] [--limit 20] [--analyze 10] [--rank-by auto|cost|runtime|bytes|calls] [-o PATH]
 gulliver review [--models DIR] [--base REF] [--head REF] [--manifest FILE] | [--manifest-base FILE --manifest-head FILE]

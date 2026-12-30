@@ -69,6 +69,7 @@ Diff key samples join parts with `|`, escaping `~` as `~~` and embedded `|` as `
 For failed unique, accepted-values, range or relationship checks, optional `samples` (0-20, default 0; CLI `--samples`)
 adds separately budget-gated queries for offending values and counts. Values pass the result guard and are
 untrusted data. `samples_skipped` explains a block, approval requirement or error without losing check counts.
+In CI, `gulliver check --all --format junit -o checks.xml` writes one suite per table and exits 4 if a check fails.
 
 ## When Gulliver blocks
 

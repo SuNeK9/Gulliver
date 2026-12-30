@@ -15,7 +15,6 @@ import json
 import re
 from typing import Any
 from urllib.parse import quote
-from xml.sax.saxutils import quoteattr as _quoteattr
 
 from . import __version__
 from .cli import write_output_file
@@ -428,49 +427,18 @@ def to_gitlab(result: dict[str, Any]) -> str:
 
 
 def to_junit(result: dict[str, Any]) -> str:
+    from .junit import Report
+
+    report = Report("gulliver lint")
     fail_on = result.get("fail_on", "error")
-    suites = []
-    total = failures = 0
     for r in _results(result):
-        cases = []
-        suite_failures = 0
+        if not r.findings:
+            report.add(r.path, "gulliver lint")
         for f in r.findings:
-            name = quoteattr(f"{f.rule} {f.name} (line {f.line}, col {f.col})")
+            name = f"{f.rule} {f.name} (line {f.line}, col {f.col})"
             body = f"{f.path}:{f.line}:{f.col}: {f.severity} {f.rule} {f.name}: {f.message} Fix: {f.fix}"
-            if fails(f.severity, fail_on):
-                suite_failures += 1
-                cases.append(f'    <testcase classname={quoteattr(r.path)} name={name}>\n'
-                             f'      <failure type={quoteattr(f.severity)} message={quoteattr(f.message)}>'
-                             f'{_xml_text(body)}</failure>\n    </testcase>')
-            else:
-                cases.append(f'    <testcase classname={quoteattr(r.path)} name={name}>\n'
-                             f'      <system-out>{_xml_text(body)}</system-out>\n    </testcase>')
-        if not cases:
-            cases.append(f'    <testcase classname={quoteattr(r.path)} name="gulliver lint"/>')
-        total += len(cases)
-        failures += suite_failures
-        suites.append(f'  <testsuite name={quoteattr(r.path)} tests="{len(cases)}" failures="{suite_failures}" '
-                      f'errors="0" skipped="0">\n' + "\n".join(cases) + "\n  </testsuite>")
-    head = (f'<?xml version="1.0" encoding="UTF-8"?>\n<testsuites name="gulliver lint" tests="{total}" '
-            f'failures="{failures}" errors="0">')
-    return "\n".join([head, *suites, "</testsuites>"])
-
-
-# Code points XML 1.0 forbids (C0 controls except tab, LF and CR, plus U+FFFE/U+FFFF), as a translate table.
-_XML_BAD = {cp: "\ufffd" for cp in (*range(0x00, 0x09), 0x0B, 0x0C, *range(0x0E, 0x20), 0xFFFE, 0xFFFF)}
-
-
-def _xml_safe(text: str) -> str:
-    """XML 1.0 forbids most control characters (a SQL literal can hold them): replace them with U+FFFD."""
-    return text.translate(_XML_BAD)
-
-
-def quoteattr(text: str) -> str:
-    return _quoteattr(_xml_safe(text))
-
-
-def _xml_text(text: str) -> str:
-    return _xml_safe(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            report.add(r.path, name, body, failure=f.severity if fails(f.severity, fail_on) else "", message=f.message)
+    return report.render()
 
 
 def render_fix_text(result: dict[str, Any]) -> str:
