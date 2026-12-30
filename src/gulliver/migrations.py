@@ -63,6 +63,7 @@ RULES = {
     "GM020": "replace-table",
     "GM017": "disabled-triggers",
     "GM019": "small-primary-key",
+    "GM018": "risky-column-type",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -116,11 +117,14 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
     "GM019": ("info", "A single primary key of type int, integer, smallint, serial or smallserial holds at most "
                        "2.1 billion rows, and changing it later rewrites the table.",
               "Use bigint GENERATED ALWAYS AS IDENTITY from the start."),
+    "GM018": ("info", "money depends on a server setting, char(n) pads with spaces, and timestamp without time "
+                      "zone forgets the time zone.",
+              "Use numeric, text, and timestamptz instead."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
 NEW_TABLE_SKIPS = frozenset({"GM001", "GM002", "GM003", "GM005", "GM007", "GM008", "GM009", "GM012"})
-POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM017"})
+POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM017", "GM018"})
 BIG_TABLE_ROWS = 1_000_000
 SMALL_TABLE_ROWS = 10_000
 MAX_FINDINGS = 200
@@ -225,6 +229,11 @@ def _has_value_for_old_rows(column: exp.ColumnDef) -> bool:
     return dtype is not None and "SERIAL" in dtype.sql().upper()
 
 
+def _risky_column_type(dtype: exp.DataType | None) -> bool:
+    return isinstance(dtype, exp.DataType) and dtype.this in (
+        exp.DataType.Type.MONEY, exp.DataType.Type.CHAR, exp.DataType.Type.TIMESTAMP)
+
+
 def _is_not_null(column: exp.ColumnDef) -> bool:
     for kind in _constraint_kinds(column):
         if isinstance(kind, exp.PrimaryKeyColumnConstraint):
@@ -262,6 +271,10 @@ def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple]:
                 if _is_not_null(action) and not _has_value_for_old_rows(action):
                     out.append(("GM001", f"{shown}: new column {col} is NOT NULL and has no DEFAULT, so the "
                                          "statement fails when the table has rows", table))
+                if _risky_column_type(action.args.get("kind")):
+                    dtype = action.args["kind"]
+                    out.append(("GM018", f"{shown}: column {col} has type {dtype.sql(dialect=dialect)}: money, "
+                                         "char(n) and timestamp without time zone are risky", table))
                 if not action.args.get("exists"):
                     out.append(("GM006", f"{shown}: ADD COLUMN {col} has no IF NOT EXISTS", table))
             elif isinstance(action, exp.Drop):

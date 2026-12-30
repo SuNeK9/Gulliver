@@ -50,6 +50,8 @@ def rules_of(sql, dialect="postgres", **kw):
     ("ALTER TABLE orders DISABLE TRIGGER ALL", "GM017", "error"),
     ("SET session_replication_role = replica", "GM017", "error"),
     ("CREATE TABLE IF NOT EXISTS orders (id serial primary key)", "GM019", "info"),
+    ("CREATE TABLE IF NOT EXISTS t (price money)", "GM018", "info"),
+    ("ALTER TABLE t ADD COLUMN IF NOT EXISTS code char(10)", "GM018", "info"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -73,6 +75,7 @@ def test_each_rule_fires(sql, rule, severity):
     "DELETE FROM t WHERE id < 10",
     "SELECT * FROM t",
     "SET lock_timeout = '5s'",
+    "CREATE TABLE IF NOT EXISTS t (a numeric, b varchar(10), c text, d timestamptz)",
 ])
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
@@ -130,6 +133,18 @@ def test_gm019_small_primary_key_rules():
                 "CREATE TABLE IF NOT EXISTS orders (a int, b int, PRIMARY KEY (a, b))"):
         found, _ = rules_of(sql)
         assert found == []
+
+
+def test_risky_column_types():
+    result = migrations.lint_sql("CREATE TABLE IF NOT EXISTS t (id bigint primary key, price money, code char(10), "
+                                 "made timestamp)")
+    messages = [f["message"] for f in result["findings"]]
+    assert [(f["rule"], f["severity"]) for f in result["findings"]] == [("GM018", "info")] * 3
+    assert any("price" in m for m in messages) and any("code" in m for m in messages) \
+        and any("made" in m for m in messages)
+    found, _ = rules_of("ALTER TABLE t ADD COLUMN IF NOT EXISTS made timestamp")
+    assert ("GM018", "info") in found
+    assert [r for r, _ in rules_of("CREATE TABLE IF NOT EXISTS t (price money)", "snowflake")[0]] == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
