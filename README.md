@@ -344,7 +344,7 @@ What Gulliver does **not** do: run your pipelines, replace dbt, or give you a ho
 | SQLite | `EXPLAIN QUERY PLAN` x row counts (heuristic) | hash of the row number, seeded | free (time is the budget) | tested in CI; no rewrites, `explain` or `incremental` |
 | PostgreSQL | `EXPLAIN (FORMAT JSON)` (heuristic), partition-aware sizes | `TABLESAMPLE ... REPEATABLE` | self-hosted (time and bytes are the budget) | tested in CI against a live Postgres 16 |
 
-DuckDB and SQLite need nothing extra. Install the drivers you need for the others: `pip install "gulliver-mcp[bigquery]"`, `[snowflake]`, `[postgres]`, `[clickhouse]` or `[all]`.
+MotherDuck runs through the DuckDB engine: use `motherduck://my_db`, `motherduck:my_db` or `md:my_db`, with the token in the `motherduck_token` environment variable. Install the drivers you need for the others: `pip install "gulliver-mcp[bigquery]"`, `[snowflake]`, `[postgres]`, `[clickhouse]` or `[all]`.
 Every estimate says how much to trust it: `exact`, `upper_bound`, `lower_bound`, `heuristic` or `unknown`. A
 heuristic is never called exact. For BigQuery the label is the one BigQuery puts in the dry run itself
 (`totalBytesProcessedAccuracy`); when it is missing, Gulliver says `exact` only after checking that every table is

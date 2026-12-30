@@ -21,6 +21,24 @@ def test_dsn_parsing():
         connection_from_dsn("mysql://x")
 
 
+def test_motherduck_dsn_spellings_and_hidden_token():
+    from gulliver.config import Connection
+
+    for dsn in ("motherduck://my_db", "motherduck:my_db"):
+        conn = connection_from_dsn(dsn)
+        assert conn.engine == "duckdb"
+        assert conn.params == {"path": "md:my_db"}
+    for dsn in (
+        "motherduck://my_db?motherduck_token=super-secret-token",
+        "motherduck://super-secret-token@my_db",
+        "motherduck:my_db?token=super-secret-token",
+    ):
+        conn = connection_from_dsn(dsn)
+        assert conn.engine == "duckdb"
+        assert conn.params["path"] == "md:my_db"
+        assert "super-secret-token" not in str(Connection.public_dict(conn))
+
+
 def test_toml_connections_and_budget(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("GULLIVER_DSN", raising=False)
