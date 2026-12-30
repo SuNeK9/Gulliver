@@ -63,6 +63,8 @@ def rules_of(sql, dialect="postgres", **kw):
     ("ALTER TABLE orders SET LOGGED", "GM022", "warn"),
     ("ALTER TABLE orders ADD COLUMN IF NOT EXISTS ref uuid DEFAULT gen_random_uuid()", "GM014", "warn"),
     ("ALTER TABLE orders ADD COLUMN IF NOT EXISTS x bigserial", "GM014", "warn"),
+    ("ALTER TABLE orders DROP CONSTRAINT orders_pkey", "GM023", "warn"),
+    ("ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_fkey CASCADE", "GM023", "warn"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -94,6 +96,7 @@ def test_each_rule_fires(sql, rule, severity):
     "ALTER TABLE orders SET (fillfactor = 70)",
     "ALTER TABLE t ADD COLUMN IF NOT EXISTS c timestamptz DEFAULT now()",
     "CREATE TABLE IF NOT EXISTS t (id uuid DEFAULT gen_random_uuid())",
+    "ALTER TABLE orders ALTER COLUMN a DROP DEFAULT",
 ])
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
@@ -207,6 +210,15 @@ def test_volatile_default():
         assert ("GM014", "warn") in found, dtype
     assert rules_of("ALTER TABLE orders ADD COLUMN IF NOT EXISTS x uuid DEFAULT gen_random_uuid()",
                     "snowflake")[0] == []
+
+
+def test_drop_constraint():
+    _, result = rules_of("ALTER TABLE orders DROP CONSTRAINT orders_fkey")
+    assert result["findings"][0]["rule"] == "GM023" and "_fkey" in result["findings"][0]["message"]
+    found, result = rules_of("ALTER TABLE orders DROP CONSTRAINT orders_pkey; "
+                             "ALTER TABLE orders ADD CONSTRAINT orders_pkey PRIMARY KEY (id)")
+    gm023 = next(f for f in result["findings"] if f["rule"] == "GM023")
+    assert ("GM023", "info") in found and "replaced later" in gm023["message"]
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
