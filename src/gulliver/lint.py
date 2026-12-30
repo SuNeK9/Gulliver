@@ -38,6 +38,7 @@ RULES = {
     "GV018": "count-for-existence",
     "GV019": "having-on-group-column",
     "GV020": "null-comparison",
+    "GV023": "always-false-filter",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -582,6 +583,17 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).",
                 comparison)
 
+    # GV023 always-false-filter: contradictory comparisons on one column in the top-level AND.
+    for select in tree.find_all(exp.Select):
+        where = select.args.get("where")
+        if where is None:
+            continue
+        contradiction = _always_false_condition(where.this)
+        if contradiction is not None:
+            add("GV023", "warn",
+                f"The filter can never be true: {contradiction}.",
+                "Remove the contradictory condition, or check the values you compare.", where.this)
+
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
         where = select.args.get("where")
@@ -818,3 +830,59 @@ def summarize(findings: list[Finding]) -> dict[str, int]:
     for f in findings:
         out[f.severity] += 1
     return out
+
+
+def _literal_number(node: exp.Expression) -> float | None:
+    node = node.unnest()
+    if isinstance(node, exp.Neg) and isinstance(node.this, exp.Literal) and node.this.is_number:
+        try:
+            return -float(node.this.this)
+        except (TypeError, ValueError):
+            return None
+    if isinstance(node, exp.Literal) and node.is_number:
+        try:
+            return float(node.this)
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
+def _always_false_condition(condition: exp.Expression) -> str | None:
+    eqs: dict[tuple[str, str], list[tuple[str, exp.Column]]] = {}
+    lower: dict[tuple[str, str], list[tuple[float, str, exp.Column, bool]]] = {}
+    upper: dict[tuple[str, str], list[tuple[float, str, exp.Column, bool]]] = {}
+    ops = {exp.GT: ">", exp.GTE: ">=", exp.LT: "<", exp.LTE: "<=", exp.EQ: "="}
+    flipped = {exp.GT: exp.LT, exp.GTE: exp.LTE, exp.LT: exp.GT, exp.LTE: exp.GTE, exp.EQ: exp.EQ}
+    for part in _and_parts(condition):
+        part = part.unnest()
+        if type(part) not in ops:
+            continue
+        left, right = part.this, part.expression
+        if isinstance(left, exp.Column) and isinstance(right, exp.Literal):
+            col, lit, op = left, right, type(part)
+        elif isinstance(right, exp.Column) and isinstance(left, exp.Literal):
+            col, lit, op = right, left, flipped[type(part)]
+        else:
+            continue
+        key = ((col.table or "").lower(), col.name.lower())
+        val_sql = lit.sql()
+        if op is exp.EQ:
+            seen = eqs.setdefault(key, [])
+            if val_sql not in [v for v, _ in seen]:
+                seen.append((val_sql, col))
+            if len(seen) > 1:
+                return f"{col.sql()} is compared with {seen[0][0]} and {val_sql}"
+            continue
+        num = _literal_number(lit)
+        if num is None:
+            continue
+        if op in (exp.GT, exp.GTE):
+            lower.setdefault(key, []).append((num, val_sql, col, op is exp.GT))
+        else:
+            upper.setdefault(key, []).append((num, val_sql, col, op is exp.LT))
+    for key in set(lower) & set(upper):
+        for lv, ls, col, lstrict in lower[key]:
+            for uv, us, _, ustrict in upper[key]:
+                if lv > uv or (lv == uv and (lstrict or ustrict)):
+                    return f"{col.sql()} is above {ls} and below {us}"
+    return None
