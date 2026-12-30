@@ -167,6 +167,7 @@ API_KEY_RE = re.compile(
     r"|hvs\.[A-Za-z0-9_-]{90,120}"
     r"|glsa_[A-Za-z0-9]{32}_[0-9a-fA-F]{8}"
     r"|sbp_[0-9a-fA-F]{40}|pscale_(?:tkn|pw|oauth)_[A-Za-z0-9_=.-]{32,64}"
+    r"|PMAK-[0-9a-fA-F]{24}-[A-Za-z0-9]{34}|pat[A-Za-z0-9]{14}\.[0-9a-fA-F]{64}"
     r")(?![A-Za-z0-9])")
 PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)")
 CREDENTIAL_URL_RE = re.compile(
