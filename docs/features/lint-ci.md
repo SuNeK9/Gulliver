@@ -26,7 +26,7 @@ gulliver rules [--json]                                 # every rule: id, name, 
 gulliver fix --check models/                            # exit 2 when a same-rows rewrite exists
 gulliver fix --write models/ -c warehouse               # apply same-rows rewrites in place, nothing else
 
-gulliver lsp                                             # stdio language server: diagnostics in your editor
+gulliver lsp                                             # editor diagnostics and same-rows quick fixes
 ```
 
 `gulliver lint` with one SQL string (or `-f file.sql`, or stdin) works exactly as before. A value that
@@ -42,23 +42,77 @@ and exits 1, so create the report folder first (`mkdir -p reports`). This holds 
 Exit codes: `0` nothing at or above `fail_on`, `2` at least one finding fails the check (or, for
 `fix --check`, a rewrite is available), `1` a path or the config is wrong.
 
-## Editor diagnostics (`gulliver lsp`)
+## Editor diagnostics and quick fixes (`gulliver lsp`)
 
-`gulliver lsp` speaks LSP over stdin/stdout (Content-Length framing), with no database connection and no
-model call. It handles `initialize`, `textDocument/didOpen`, `didChange`, `didSave` and `didClose`, and
-publishes `textDocument/publishDiagnostics` with the same findings, positions, inline ignores and `[lint]`
-config as `gulliver lint FILE`; each diagnostic carries the rule id and a link to its documentation.
-`--dialect` overrides the dialect from `[lint]` (default `duckdb`).
+Put `gulliver` on your editor's `PATH`. If you have a `gulliver.toml`, start the editor from its directory.
+The editor starts `gulliver lsp` over stdin/stdout. It checks the buffer when you open, change or save it
+using the same rules, inline ignores and `[lint]` settings as `gulliver lint FILE`. Each diagnostic links
+to its rule. To use PostgreSQL in place of the configured dialect (default `duckdb`), pass `lsp --dialect postgres`.
+The server needs no database connection or model call.
 
-Two editor setups:
+### Try a quick fix
 
-- **VS Code** — add a small extension that launches `gulliver lsp` on `languages: ['sql']` over stdio
-  (for example with `vscode-languageclient`). No server package is needed; `gulliver` must be on `PATH`.
-- **Neovim** — with `nvim-lspconfig`, register a custom server whose `cmd = {'gulliver', 'lsp'}` and
-  `filetypes = {'sql'}`, then call `vim.lsp.enable('gulliver')`.
+Open a `.sql` file and put the cursor on `distinct` in this query.
 
-Measured on 2026-12-30 with Gulliver 0.9.0 on Windows: a 1,000-line SQL buffer with 1,000 statements
-produced 2,000 diagnostics in 0.883 s (see `tests/test_lsp.py`).
+```sql
+select id from users where id in (select distinct user_id from events);
+```
+
+Open your editor's code actions and choose **Fix GV034 in this statement (same rows)**.
+The editor removes the redundant `DISTINCT` because duplicates in the subquery cannot affect membership.
+Review the edit in the buffer and save when ready.
+
+Gulliver answers `textDocument/codeAction` with a `quickfix` only when the file linter can verify the
+same rows and place the edits exactly. It groups edits verified together for one statement. A rewrite
+that would remove a comment, change a Jinja expression, or require an unknown column type stays manual.
+
+### VS Code
+
+Install [Generic LSP Client (v2)](https://marketplace.visualstudio.com/items?itemName=zsol.vscode-glspc)
+and add these settings to `settings.json`. Reload the window and use **Quick Fix** (`Ctrl+.` or `Cmd+.`).
+
+```json
+{
+  "glspc.server.command": "gulliver",
+  "glspc.server.commandArguments": ["lsp"],
+  "glspc.server.languageId": ["sql"]
+}
+```
+
+### Neovim 0.11+
+
+Add this to `init.lua`, restart Neovim and press `gra` in normal mode for code actions.
+
+```lua
+vim.lsp.config('gulliver', {
+  cmd = { 'gulliver', 'lsp' },
+  filetypes = { 'sql' },
+  root_markers = { 'gulliver.toml', '.git' },
+})
+vim.lsp.enable('gulliver')
+```
+
+### Helix
+
+Add this to `.helix/languages.toml` in the project. If you already use a SQL language server, keep
+its name in `language-servers` alongside `"gulliver"`. Reopen the file and press `Space a` for code actions.
+
+```toml
+[language-server.gulliver]
+command = "gulliver"
+args = ["lsp"]
+
+[[language]]
+name = "sql"
+language-servers = ["gulliver"]
+```
+
+### Local timings
+
+On Windows with Python 3.14 and Gulliver 0.9.0, the 1,000-line buffer in `tests/test_lsp.py`
+produced 2,000 diagnostics in 1.53 s (median of three warm runs). On a code action request, Gulliver
+checks only statements touching the selected lines. The GV034 example took 11 ms on its own and
+45 ms after 999 other statements (medians of five runs each). Timings exclude the editor and transport.
 
 ## Example
 

@@ -2,11 +2,9 @@
 
     gulliver lsp
 
-Speaks JSON-RPC 2.0 over stdin/stdout with Content-Length framing. Starts with diagnostics
-only: `textDocument/didOpen`, `didChange`, `didSave` and `didClose` lint the open SQL buffer
-with the same positions, ignores and [lint] config as `gulliver lint FILE`, and publish
-`textDocument/publishDiagnostics` with the rule URL in each diagnostic's codeDescription.
-Nothing else is imported until `run_lsp()` is called, so the CLI stays fast.
+Speaks JSON-RPC 2.0 over stdin/stdout with Content-Length framing. Open buffers use the
+same lint rules and ignores as `gulliver lint FILE`. On request, `textDocument/codeAction`
+offers the exact same-rows edits verified by the file linter.
 """
 
 from __future__ import annotations
@@ -15,9 +13,12 @@ import json
 import sys
 import tempfile
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .lint_report import HELP_URI, RULE_DOCS
+
+if TYPE_CHECKING:
+    from .lint_files import Edit, FileFinding, FileResult
 
 SEVERITY = {"error": 1, "warn": 2, "info": 3}
 SERVER_INFO = {"name": "gulliver-lsp", "version": "0.1.0"}
@@ -56,8 +57,7 @@ def write_message(stream: Any, payload: dict[str, Any]) -> None:
     stream.flush()
 
 
-def diagnostics_for(text: str, uri: str, config: Any = None, dialect: str = "duckdb") -> list[dict[str, Any]]:
-    """Lint an in-memory SQL buffer and turn findings into LSP diagnostics."""
+def _lint_buffer(text: str, uri: str, config: Any, dialect: str, *, fix_range: dict | None = None) -> FileResult:
     from .lint_files import lint_file, load_lint_config
 
     cfg = config or load_lint_config()
@@ -70,27 +70,89 @@ def diagnostics_for(text: str, uri: str, config: Any = None, dialect: str = "duc
             suffix = ""
     except ValueError:
         pass
+    line_range = None
+    if fix_range is not None:
+        line_range = (fix_range["start"]["line"] + 1, fix_range["end"]["line"] + 1)
     with tempfile.TemporaryDirectory() as tmp:
         file = Path(tmp) / ("buffer" + suffix)
-        file.write_text(text, encoding="utf-8")
-        result = lint_file(file, dialect=dialect, config=cfg, with_fixes=False)
-    out: list[dict[str, Any]] = []
+        file.write_text(text, encoding="utf-8", newline="")
+        return lint_file(file, dialect=dialect, config=cfg, with_fixes=fix_range is not None, line_range=line_range)
+
+
+def _range(span: FileFinding | Edit, lines: list[str]) -> dict[str, Any]:
+    """File columns count code points after the BOM. LSP counts UTF-16 units in the buffer."""
+    def position(line: int, col: int) -> dict[str, int]:
+        if line == 1 and lines[0].startswith("\ufeff"):
+            col += 1
+        prefix = lines[line - 1][:col - 1]
+        return {"line": line - 1, "character": len(prefix.encode("utf-16-le")) // 2}
+
+    return {"start": position(span.line, span.col), "end": position(span.end_line, span.end_col)}
+
+
+def _diagnostic(finding: FileFinding, lines: list[str]) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "range": _range(finding, lines),
+        "severity": SEVERITY.get(finding.severity, 3),
+        "code": finding.rule,
+        "source": "gulliver",
+        "message": f"{finding.rule} {finding.name}: {finding.message}\nFix: {finding.fix}",
+    }
+    if finding.rule in RULE_DOCS:
+        item["codeDescription"] = {"href": f"{HELP_URI}#{finding.rule.lower()}"}
+    return item
+
+
+def diagnostics_for(text: str, uri: str, config: Any = None, dialect: str = "duckdb") -> list[dict[str, Any]]:
+    """Lint an in-memory SQL buffer and turn findings into LSP diagnostics."""
+    result = _lint_buffer(text, uri, config, dialect)
+    lines = text.split("\n")
+    return [_diagnostic(f, lines) for f in result.findings]
+
+
+def _overlaps(selection: dict, span: dict) -> bool:
+    def point(pos: dict) -> tuple[int, int]:
+        return pos["line"], pos["character"]
+
+    start, end = point(selection["start"]), point(selection["end"])
+    left, right = point(span["start"]), point(span["end"])
+    if start == end:  # cursor
+        return left <= start < right
+    return start < right and left < end
+
+
+def _code_actions(params: dict, docs: dict[str, str], config: Any, dialect: str) -> list[dict]:
+    uri = (params.get("textDocument") or {}).get("uri")
+    context = params.get("context") or {}
+    only = context.get("only")
+    if uri not in docs or not params.get("range") or (only is not None and "quickfix" not in only):
+        return []
+
+    text = docs[uri]
+    result = _lint_buffer(text, uri, config, dialect, fix_range=params["range"])
+    if not result.fixes:
+        return []
+    lines = text.split("\n")
+    by_statement: dict[int, list[FileFinding]] = {}
     for finding in result.findings:
-        start = {"line": max(0, finding.line - 1), "character": max(0, finding.col - 1)}
-        end = {"line": max(0, finding.end_line - 1), "character": max(0, finding.end_col - 1)}
-        if (end["line"], end["character"]) < (start["line"], start["character"]):
-            end = start
-        item: dict[str, Any] = {
-            "range": {"start": start, "end": end},
-            "severity": SEVERITY.get(finding.severity, 3),
-            "code": finding.rule,
-            "source": "gulliver",
-            "message": f"{finding.rule} {finding.name}: {finding.message}\nFix: {finding.fix}",
-        }
-        if finding.rule in RULE_DOCS:
-            item["codeDescription"] = {"href": f"{HELP_URI}#{finding.rule.lower()}"}
-        out.append(item)
-    return out
+        by_statement.setdefault(finding.statement, []).append(finding)
+    ignored = {(f.statement, f.rule) for f in result.ignored}
+    actions = []
+    for fix in result.fixes:
+        # The file linter verifies all edits together. Never apply a subset or edit an ignored occurrence.
+        if not fix.placed or not fix.edits or any((fix.statement, rule) in ignored for rule in fix.rules):
+            continue
+        related = [_diagnostic(f, lines) for f in by_statement[fix.statement] if f.rule in fix.rules]
+        if not any(_overlaps(params["range"], d["range"]) for d in related):
+            continue
+        edits = [{"range": _range(e, lines), "newText": e.after} for e in fix.edits]
+        actions.append({
+            "title": f"Fix {', '.join(fix.rules)} in this statement (same rows)",
+            "kind": "quickfix",
+            "diagnostics": related,
+            "edit": {"changes": {uri: edits}},
+        })
+    return actions
 
 
 def handle(msg: dict[str, Any], docs: dict[str, str], config: Any, dialect: str) -> list[dict[str, Any]]:
@@ -106,13 +168,18 @@ def handle(msg: dict[str, Any], docs: dict[str, str], config: Any, dialect: str)
 
     if method == "initialize":
         respond({
-            "capabilities": {"textDocumentSync": {"openClose": True, "change": 1, "save": {"includeText": False}}},
+            "capabilities": {
+                "textDocumentSync": {"openClose": True, "change": 1, "save": {"includeText": False}},
+                "codeActionProvider": {"codeActionKinds": ["quickfix"]},
+            },
             "serverInfo": SERVER_INFO,
         })
     elif method == "initialized" or method == "shutdown":
         respond(None)
     elif method == "exit":
         return replies
+    elif method == "textDocument/codeAction":
+        respond(_code_actions(params, docs, config, dialect))
     elif method == "textDocument/didOpen":
         doc = params.get("textDocument") or {}
         uri = doc.get("uri", "")
