@@ -55,7 +55,7 @@ Everything that changed, also in earlier versions: [changelog](https://github.co
 > Gulliver does the same with your data: it tries your query in Lilliput first, and only walks into Brobdingnag
 > when it knows what will happen there.
 
-Translations: [Türkçe](docs/translations/README.tr.md) · [Bahasa Indonesia](docs/translations/README.id.md) · [Čeština](docs/translations/README.cs.md) · [తెలుగు](docs/translations/README.te.md) · [Русский](docs/translations/README.ru.md) · [Español](docs/translations/README.es.md)
+Translations: [Türkçe](docs/translations/README.tr.md) · [Bahasa Indonesia](docs/translations/README.id.md) · [Čeština](docs/translations/README.cs.md) · [తెలుగు](docs/translations/README.te.md) · [Русский](docs/translations/README.ru.md) · [Español](docs/translations/README.es.md) · [Deutsch](docs/translations/README.de.md)
 
 ## Why
 
