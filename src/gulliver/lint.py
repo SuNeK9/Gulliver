@@ -38,6 +38,7 @@ RULES = {
     "GV018": "count-for-existence",
     "GV019": "having-on-group-column",
     "GV020": "null-comparison",
+    "GV029": "unused-join",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -581,6 +582,31 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 f"{expression} is never true: a comparison with NULL gives NULL.",
                 "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).",
                 comparison)
+
+    # GV029 unused-join: a LEFT JOIN whose right table nobody uses outside its ON.
+    for select in tree.find_all(exp.Select):
+        if any(_is_star_projection(p) for p in select.expressions):
+            continue
+        for join in select.args.get("joins") or []:
+            if (join.args.get("side") or "").upper() != "LEFT":
+                continue
+            alias = (join.this.alias_or_name or "").lower()
+            if not alias:
+                continue
+            used = False
+            for node in select.walk():
+                if not isinstance(node, exp.Column):
+                    continue
+                if node.find_ancestor(exp.Join) is join:
+                    continue
+                if (node.table or "").lower() == alias or not node.table:
+                    used = True
+                    break
+            if not used:
+                add("GV029", "info",
+                    f"LEFT JOIN {alias} is not used outside its ON condition: "
+                    "it costs a scan and can multiply rows.",
+                    f"Remove the LEFT JOIN {alias} if nothing in the result needs it.", join)
 
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):

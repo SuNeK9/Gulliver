@@ -640,3 +640,23 @@ def test_having_on_group_column_is_listed_with_rule_metadata():
     assert rule["default_severity"] == "info"
     assert rule["autofix"] == "none"
     assert "WHERE" in rule["fix"]
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from users u left join events e on e.user_id = u.id",
+    "select u.id from users u left join events e on e.user_id = u.id",
+    "select u.id from users u left outer join events e on e.user_id = u.id where u.active = 1",
+])
+def test_gv029_unused_join_is_info(sql):
+    assert rules(sql)["GV029"] == "info"
+
+
+@pytest.mark.parametrize("sql", [
+    "select e.kind, count(*) from users u left join events e on e.user_id = u.id group by 1",
+    "select u.id from users u left join events e on e.user_id = u.id where e.kind = 'paid'",
+    "select id from users u left join events e on e.user_id = u.id",
+    "select * from users u left join events e on e.user_id = u.id",
+    "select u.id from users u inner join events e on e.user_id = u.id",
+])
+def test_gv029_unused_join_stays_quiet(sql):
+    assert "GV029" not in rules(sql)
