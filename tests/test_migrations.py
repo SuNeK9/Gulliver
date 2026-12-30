@@ -47,6 +47,8 @@ def rules_of(sql, dialect="postgres", **kw):
     ("GRANT SELECT ON orders TO PUBLIC", "GM021", "warn"),
     ("GRANT ALL ON orders TO PUBLIC", "GM021", "error"),
     ("CREATE OR REPLACE TABLE orders AS SELECT 1 AS id", "GM020", "warn"),
+    ("ALTER TABLE orders DISABLE TRIGGER ALL", "GM017", "error"),
+    ("SET session_replication_role = replica", "GM017", "error"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -99,6 +101,20 @@ def test_gm020_replace_table_rules():
                 "CREATE OR REPLACE TEMPORARY TABLE t (a int)"):
         found, _ = rules_of(sql, "snowflake")
         assert found == []
+
+
+def test_gm017_disabled_triggers_rules():
+    found, result = rules_of("ALTER TABLE orders DISABLE TRIGGER USER")
+    assert found == [("GM017", "warn")] and "orders" in result["findings"][0]["message"]
+    found, _ = rules_of("ALTER TABLE orders DISABLE TRIGGER trg")
+    assert found == [("GM017", "warn")]
+    assert rules_of("ALTER TABLE orders DISABLE TRIGGER ALL")[0] == [("GM017", "error")]
+    assert rules_of("SET LOCAL session_replication_role = 'replica'")[0] == [("GM017", "error")]
+    for sql in ("ALTER TABLE orders ENABLE TRIGGER ALL", "SET session_replication_role = DEFAULT"):
+        found, result = rules_of(sql)
+        assert found == [] and result["status"] == "ok"
+    # Postgres only
+    assert rules_of("ALTER TABLE orders DISABLE TRIGGER ALL", "snowflake")[0] == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():

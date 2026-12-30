@@ -19,6 +19,7 @@ as "not a read":
   GM012  full-table-write               UPDATE / DELETE without WHERE, or TRUNCATE
   GM021  grant-to-public                GRANT ... TO PUBLIC gives every user the rights, now and later
   GM020  replace-table                  CREATE OR REPLACE TABLE drops the old table and its rows
+  GM017  disabled-triggers              DISABLE TRIGGER ALL or session_replication_role = replica turns off foreign keys
 
 A table the same migration creates is new and empty, so nothing on it locks or breaks anyone: the lock and
 NOT NULL rules skip it. With table sizes (a connection's catalog metadata, free) the lock rules become errors
@@ -59,6 +60,7 @@ RULES = {
     "GM012": "full-table-write",
     "GM021": "grant-to-public",
     "GM020": "replace-table",
+    "GM017": "disabled-triggers",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -106,11 +108,14 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
     "GM020": ("warn", "CREATE OR REPLACE TABLE drops the existing table and its rows before it is recreated in "
                       "one statement.",
               "Write to a new name and swap, or keep a copy of the old rows."),
+    "GM017": ("error", "DISABLE TRIGGER ALL switches off foreign keys until they are enabled again, and "
+                       "session_replication_role = replica does the same for the whole session.",
+              "Load rows in the right order, or make the constraint DEFERRABLE."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
 NEW_TABLE_SKIPS = frozenset({"GM001", "GM002", "GM003", "GM005", "GM007", "GM008", "GM009", "GM012"})
-POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011"})
+POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM017"})
 BIG_TABLE_ROWS = 1_000_000
 SMALL_TABLE_ROWS = 10_000
 MAX_FINDINGS = 200
@@ -118,6 +123,8 @@ MAX_STATEMENTS = 2_000
 MODES = ("auto", "on", "off")
 
 _DDL_START = re.compile(r"(?i)(?:ALTER|CREATE|DROP|TRUNCATE)\b")
+_TRIGGER_CHANGE = re.compile(r"(?is)^\s*ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?([\w.\"]+)\s+"
+                            r"(DISABLE|ENABLE)\s+TRIGGER\s+([\w\"']+)\s*;?\s*$")
 # Flyway V1__init.sql / R__view.sql, numbered 0001_init.sql or 20240101120000_add_x.sql, *.up.sql / *.down.sql
 _MIGRATION_FILE = re.compile(r"(?i)(?:[VUR]\d*(?:[._]\d+)*__\w[\w.\- ]*|\d{3,}[_\-]\w[\w.\- ]*|[\w.\- ]+\.(?:up|down))\.sql")
 _MIGRATION_DIRS = frozenset({"migrations", "migration", "migrate", "db_migrations", "flyway", "alembic",
@@ -222,8 +229,24 @@ def _is_not_null(column: exp.ColumnDef) -> bool:
     return False
 
 
+def _command_statement(text: str) -> list[tuple] | None:
+    """GM rules for a statement sqlglot parses as a generic Command; None when it is not recognised."""
+    m = _TRIGGER_CHANGE.match(text)
+    if not m:
+        return None
+    table = m.group(1).strip('"').lower()
+    action, target = m.group(2).upper(), m.group(3)
+    if action == "ENABLE":
+        return []
+    if target.upper() == "ALL":
+        return [("GM017", f"{table}: DISABLE TRIGGER ALL switches off foreign keys until they are enabled "
+                          "again; broken references can get in and stay if the migration fails", table, "error")]
+    return [("GM017", f"{table}: DISABLE TRIGGER {target} switches off foreign key checks for that trigger",
+             table, "warn")]
+
+
 def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple]:
-    """(rule, message, table) for one parsed statement."""
+    """(rule, message, table[, severity]) for one parsed statement."""
     out: list[tuple[str, str, str | None]] = []
     if isinstance(tree, exp.Alter) and str(tree.args.get("kind") or "").upper() == "TABLE":
         table = _name(tree.this)
@@ -332,6 +355,17 @@ def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple]:
             write = any(p != "SELECT" for p in privileges) if privileges else True
             out.append(("GM021", f"GRANT {shown} ON {table or 'the object'} TO PUBLIC gives every user these "
                                  "rights, now and in the future", table, "error" if write else "warn"))
+    elif isinstance(tree, exp.Set):
+        for item in tree.expressions:
+            eq = item.this if isinstance(item, exp.SetItem) else None
+            if not isinstance(eq, exp.EQ):
+                continue
+            name = (eq.this.name if hasattr(eq.this, "name") else "").strip('"').lower()
+            value = (eq.expression.name if getattr(eq.expression, "name", None)
+                     else eq.expression.sql()).strip("'\"").lower()
+            if name == "session_replication_role" and value == "replica":
+                out.append(("GM017", "SET session_replication_role = replica switches off foreign keys for "
+                                     "the whole session", None, "error"))
     return out
 
 
@@ -418,17 +452,24 @@ def lint_statements(statements: list[tuple[int, str]], dialect: str = "postgres"
             tx_start = number if edge == "begin" else None
             continue
         tree = _parse(text, dialect)
-        if tree is None or isinstance(tree, exp.Command):
-            if _DDL_START.match(text):
-                checked += 1
-                unchecked.append({"statement": number, "reason": "Gulliver does not model this DDL form; it was "
-                                                                 "not checked"})
+        command_entries = None
+        if tree is None:
             continue
-        if not isinstance(tree, (exp.Alter, exp.Create, exp.Drop, exp.Update, exp.Delete, exp.TruncateTable,
-                                 exp.Grant)):
+        if isinstance(tree, exp.Command):
+            command_entries = _command_statement(text)
+            if command_entries is None:
+                if _DDL_START.match(text):
+                    checked += 1
+                    unchecked.append({"statement": number,
+                                      "reason": "Gulliver does not model this DDL form; it was not checked"})
+                continue
+        elif not isinstance(tree, (exp.Alter, exp.Create, exp.Drop, exp.Update, exp.Delete, exp.TruncateTable,
+                                 exp.Grant,
+                                   exp.Set)):
             continue
         checked += 1
-        for rule, message, table, *extra in _statement(tree, dialect, tx_start is not None):
+        entries = command_entries if command_entries is not None else _statement(tree, dialect, tx_start is not None)
+        for rule, message, table, *extra in entries:
             if rule in POSTGRES_ONLY and dialect != "postgres":
                 continue
             is_new = table is not None and any(_matches(table, c) for c in created)
@@ -436,6 +477,8 @@ def lint_statements(statements: list[tuple[int, str]], dialect: str = "postgres"
                 continue
             findings.append(MigrationFinding(rule, (extra[0] if extra else None) or RULE_DOCS[rule][0],
                                             message, number, table))
+        if command_entries is not None:
+            continue
         if tx_start is not None:
             for locked in _locked_tables(tree):
                 if not any(_matches(locked, c) for c in created):
