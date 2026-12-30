@@ -105,6 +105,9 @@ def test_value_validators():
     assert guard.ahv_valid("756.9217.0769.85") and not guard.ahv_valid("756.9217.0769.86")
     assert guard.category_from_value("756.9217.0769.85") == "ssn"
     assert guard.category_from_value("756.9217.0769.86") is None
+    assert guard.rijksregisternummer_valid("85.07.30-033.28") and not guard.rijksregisternummer_valid("85.07.30-033.29")
+    assert guard.category_from_value("85.07.30-033.28") == "ssn"
+    assert guard.category_from_value("85.07.30-033.29") is None
     assert guard.phone_valid("+31 6 12345678") and not guard.phone_valid("0612345678")
     assert guard.ip_valid("192.168.1.10") and guard.ip_valid("2001:db8::1") and not guard.ip_valid("1.5")
     assert guard.category_from_value(JWT) == "jwt"
@@ -675,3 +678,8 @@ def test_cpf_value_validator():
 def test_ahv_value_validator():
     assert guard.ahv_valid("756.9217.0769.85") and not guard.ahv_valid("756.9217.0769.86")
     assert guard.category_from_value("756.9217.0769.85") == "ssn"
+
+
+def test_rijksregisternummer_value_validator():
+    assert guard.rijksregisternummer_valid("85.07.30-033.28") and not guard.rijksregisternummer_valid("85.07.30-033.29")
+    assert guard.category_from_value("85.07.30-033.28") == "ssn"
