@@ -104,7 +104,9 @@ def category_from_name(name: str) -> str | None:
         return "secret"
     if "token" in t or "jwt" in t or _has(t, "session", "key"):
         return "token"
-    if "credential" in t or "credentials" in t:
+    if ("credential" in t or "credentials" in t or any(w in t for w in ("otp", "totp", "hotp"))
+            or _has(t, "mfa", "code") or _has(t, "recovery", "code") or ("pin" in t and "code" in t)
+            or _has(t, "backup", "code")):
         return "credential"
     if any(w in t for w in ("email", "mail")) or _has(t, "e", "mail"):
         return "email"
