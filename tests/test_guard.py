@@ -509,3 +509,12 @@ def test_credential_url_shapes_masked_in_text():
     assert masked == expected
     assert found == ["credential_url", "credential_url"]
 
+
+
+def test_imei_is_not_a_payment_card():
+    assert guard.category_from_value("490154203237518") is None
+    assert guard.category_from_values(["490154203237518"] * 3)[0] is None
+    for number in ("4111 1111 1111 1111", "5500005555555559", "378282246310005",
+                   "6011111111111117", "3530111333300000", "30569309025904",
+                   "6200000000000005", "6759649826438453"):
+        assert guard.category_from_value(number) == "card", number
