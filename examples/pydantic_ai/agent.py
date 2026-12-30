@@ -7,8 +7,8 @@ From ``examples/pydantic_ai``::
     python agent.py
 
 The model is a setting: ``--model NAME`` (default ``ollama:llama3.1`` or
-``GULLIVER_EXAMPLE_MODEL``). Pydantic AI also accepts ``openai:gpt-4o``,
-``anthropic:claude-sonnet-4-5`` and other providers once their key is set.
+``GULLIVER_EXAMPLE_MODEL``). Pydantic AI also accepts ``anthropic:claude-sonnet-5-6``
+and other providers once their key is set.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 """The steps of the Airflow example as small CLI calls, so they are easy to run and test.
 
 Used by ``dag.py`` through BashOperator. Each command returns Gulliver's exit code:
-0 means OK, 2 means blocked (over budget or unsafe SQL), 4 means a data check failed.
+0 means OK, 2 means blocked (over budget or unsafe SQL), 3 means a rehearsal or approval is needed, 4 means a data check failed.
 """
 
 from __future__ import annotations
@@ -23,8 +23,10 @@ DEFAULT_CHECK = "events_volume"
 def run_gulliver(args: list[str], config: Path = DEFAULT_CONFIG,
                  python: str = sys.executable) -> subprocess.CompletedProcess[str]:
     """Run one Gulliver CLI command and keep its output for the on-call message."""
-    command = [python, "-m", "gulliver.cli", "--config", str(Path(config).resolve()), *args]
-    return subprocess.run(command, capture_output=True, text=True, check=False)  # noqa: S603
+    config = Path(config).resolve()
+    command = [python, "-m", "gulliver.cli", "--config", str(config), *args]
+    # Airflow starts a task in a temporary folder. Paths in gulliver.toml and the receipts belong next to the config.
+    return subprocess.run(command, capture_output=True, text=True, check=False, cwd=config.parent)  # noqa: S603
 
 
 def on_call_message(code: int, output: str) -> str:
@@ -33,6 +35,9 @@ def on_call_message(code: int, output: str) -> str:
         return "Gulliver: OK" + (("\n" + output.strip()) if output.strip() else "")
     if code == 2:
         return "Gulliver: BLOCKED (exit 2). The query is over the budget or is not allowed. Do not run it.\n" + output.strip()
+    if code == 3:
+        return ("Gulliver: WAITING (exit 3). The query needs a rehearsal or the approval of a person first; the next "
+                "step is below.\n" + output.strip())
     if code == 4:
         return "Gulliver: DATA CHECK FAILED (exit 4). Fix the data or the pipeline before using it.\n" + output.strip()
     return f"Gulliver: ERROR (exit {code}).\n" + output.strip()

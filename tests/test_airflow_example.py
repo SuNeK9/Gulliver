@@ -45,6 +45,7 @@ def test_the_on_call_message_names_the_reason():
     assert blocked.startswith("Gulliver: BLOCKED (exit 2)") and "estimated scan" in blocked
     failed = pipeline.on_call_message(4, "row_count FAIL")
     assert failed.startswith("Gulliver: DATA CHECK FAILED (exit 4)") and "row_count FAIL" in failed
+    assert pipeline.on_call_message(3, "").startswith("Gulliver: WAITING (exit 3)")
     assert pipeline.on_call_message(1, "error").startswith("Gulliver: ERROR (exit 1)")
 
 

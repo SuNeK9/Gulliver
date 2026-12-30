@@ -10,7 +10,7 @@ last task, so Airflow marks the run as failed and the person on call sees the re
 From this folder (`examples/airflow`):
 
 ```bash
-python -m pip install gulliver-mcp==0.8.0
+python -m pip install gulliver-mcp==0.9.0
 gulliver demo demo.duckdb --events 100000
 python pipeline.py preflight      # exit 2: Blocked, estimated scan over the 1,000 B limit
 python pipeline.py check          # exit 4: DATA CHECK FAILED, rows=100000 min_rows=1000000
@@ -50,7 +50,7 @@ Gulliver's non-zero code.
 
 ## Versions tested with
 
-- Gulliver 0.8.0
+- Gulliver 0.9.0
 - Python 3.11 / 3.14
 - The `preflight`, `run` and `check` steps in `pipeline.py` were run on the demo
   database: blocked query exit 2, failed check exit 4, passing query and check exit 0

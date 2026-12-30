@@ -19,7 +19,7 @@ Most of this release was made by contributors. Thank you @mbogdanov, @SuNeK9, @p
 - `gulliver translate` also knows ClickHouse, SQLite, MySQL, Redshift, Databricks, Trino and T-SQL. Thanks to @mbogdanov! (#503)
 - `gulliver health`: autovacuum that is switched off (GH015) and sessions that block others (GH016). Thanks to @mbogdanov! (#494, #495)
 - `motherduck://my_db` and `motherduck:my_db` work as addresses, and the token is never printed. Not tested with a real account yet. Thanks to @mbogdanov! (#488)
-- A LangGraph example: an agent that asks a human before an expensive run. Thanks to @mbogdanov! (#512)
+- Three examples: a LangGraph agent that asks a human before an expensive run, a Pydantic AI agent, and an Airflow pipeline that stops on the budget or on a failed data check. Thanks to @mbogdanov! (#512, #513, #514)
 - Pages about `rehearse`, `fix`, `diff`, `check` and `incremental`, and the quick start in Spanish. Thanks to @mbogdanov! (#504-#508, #510)
 - A page about budgets, approvals and receipts. Thanks to @SuNeK9 and @mbogdanov! (#509, #511)
 
