@@ -846,3 +846,33 @@ def test_gv026_filtered_left_join_warns(sql):
 ])
 def test_gv026_filtered_left_join_stays_quiet(sql):
     assert "GV026" not in rules(sql)
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from events where ts between '2026-01-01' and '2026-01-31'",
+    "select count(*) from events where created_at between '2026-01-01' and '2026-01-31'",
+    "select count(*) from events where event_time between '2026-01-01' and '2026-01-31'",
+])
+def test_gv027_timestamp_between_is_info(sql):
+    assert rules(sql)["GV027"] == "info"
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from events where ts between '2026-01-01 00:00:00' and '2026-01-31 23:59:59'",
+    "select count(*) from events where event_date between '2026-01-01' and '2026-01-31'",
+    "select count(*) from events where sale_day between '2026-01-01' and '2026-01-31'",
+    "select count(*) from events where amount between 1 and 100",
+    "select count(*) from events where name between 'a' and 'z'",
+    "select count(*) from events where ts between date '2026-01-01' and date '2026-01-31'",
+])
+def test_gv027_timestamp_between_stays_quiet(sql):
+    assert "GV027" not in rules(sql)
+
+
+def test_gv027_uses_column_metadata():
+    info = {"events": {"columns": [{"name": "seen", "type": "timestamp without time zone"}]}}
+    assert "GV027" in rules("select count(*) from events where seen between '2026-01-01' and '2026-01-31'",
+                            table_info=info)
+    date_info = {"events": {"columns": [{"name": "ts", "type": "date"}]}}
+    assert "GV027" not in rules("select count(*) from events where ts between '2026-01-01' and '2026-01-31'",
+                                table_info=date_info)

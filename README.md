@@ -981,6 +981,7 @@ lists the dbt exposures the change reaches, with their owners, in the PR comment
 | GV030 | unused-cte | info |
 | GV034 | distinct-in-semi-join | info |
 | GV026 | filtered-left-join | warn |
+| GV027 | timestamp-between | info |
 | GV900 | parse-error (file lint only) | warn |
 | GV901 | unused-ignore (an unreadable or unused `gulliver: ignore`) | warn |
 

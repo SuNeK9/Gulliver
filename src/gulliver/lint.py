@@ -46,6 +46,7 @@ RULES = {
     "GV030": "unused-cte",
     "GV034": "distinct-in-semi-join",
     "GV026": "filtered-left-join",
+    "GV027": "timestamp-between",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -751,6 +752,30 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                     "which drops every unmatched LEFT JOIN row (its columns are NULL).",
                     f"Move {part.sql(dialect=dialect)} into the ON clause, or use an INNER JOIN if that is what you mean.", part)
 
+    # GV027 timestamp-between: BETWEEN two date-only literals on a timestamp column loses the last day.
+    for between in tree.find_all(exp.Between):
+        col = between.this
+        if not isinstance(col, exp.Column):
+            continue
+        low, high = between.args.get("low"), between.args.get("high")
+        if not (isinstance(low, exp.Literal) and isinstance(high, exp.Literal)):
+            continue
+        if not (low.is_string and high.is_string):
+            continue
+        if not (_is_date_only(low.this) and _is_date_only(high.this)):
+            continue
+        col_type = _column_type(col, table_info)
+        if col_type:
+            if not any(tok in col_type.lower() for tok in ("timestamp", "datetime")):
+                continue
+        elif not _timestamp_like(col.name):
+            continue
+        add("GV027", "info",
+            f"{col.sql(dialect=dialect)} BETWEEN {low.sql(dialect=dialect)} AND {high.sql(dialect=dialect)} "
+            f"stops at midnight at the start of {high.this}, so rows on that last day are left out.",
+            f"Compare with a half-open range instead: {col.sql(dialect=dialect)} >= "
+            f"{low.sql(dialect=dialect)} AND {col.sql(dialect=dialect)} < <the day after {high.this}>.", between)
+
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
         where = select.args.get("where")
@@ -1067,3 +1092,28 @@ def _unused_ctes(tree: exp.Expression) -> list[exp.CTE]:
                     used.add(dep)
                     changed = True
     return [c for n, c in names.items() if n not in used and n not in writes]
+
+
+def _is_date_only(text: str) -> bool:
+    return len(text) == 10 and text[4] == "-" and text[7] == "-" and text.replace("-", "").isdigit()
+
+
+def _timestamp_like(name: str) -> bool:
+    low = name.lower()
+    if low.endswith("_date") or low.endswith("_day") or low == "date":
+        return False
+    if low in ("ts", "timestamp") or low.endswith(("_ts", "_at", "_time")):
+        return True
+    return "timestamp" in low
+
+
+def _column_type(col: exp.Column, table_info: dict[str, dict] | None) -> str | None:
+    if not table_info:
+        return None
+    for info in table_info.values():
+        for c in (info or {}).get("columns") or []:
+            if str(c.get("name", "")).lower() == col.name.lower():
+                typ = str(c.get("type", ""))
+                if typ:
+                    return typ
+    return None

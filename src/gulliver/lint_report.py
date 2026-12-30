@@ -109,6 +109,10 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
               'IN, is never true for NULL and turns the join into an inner join.',
               'Move the condition into the ON clause, or use an INNER JOIN if that is what you '
               'mean.', 'none'),
+    "GV027": ("info",
+              'BETWEEN two date-only literals on a timestamp column stops at midnight at the '
+              'start of the upper date, so the last day is lost.',
+              'Use a half-open range: ts >= start AND ts < the day after the end.', 'none'),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "
