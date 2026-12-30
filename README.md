@@ -595,7 +595,12 @@ are listed too.
 ```bash
 gulliver diff --left "select * from fct_orders" --right "select * from fct_orders_v2" --key order_id
 gulliver diff --left orders --right orders --key id -c postgres_prod --right-connection snowflake_new
+gulliver diff --left orders --right orders_v2 --key id --format markdown -o diff.md
 ```
+
+For a pull request, `--format markdown` starts with "same rows" or the counts of rows added, removed and
+changed from left to right. The table omits SQL and hides sample values unless you pass `--values N`.
+Use `-o PATH` to save either the Markdown summary or the default receipt.
 
 Each side is reduced inside its engine to 256 buckets of (row count, sum of MD5 row hashes) keyed by the key's
 hash, so it scales to billions of rows and costs about one scan per side. Only buckets that differ are opened
@@ -1028,7 +1033,7 @@ gulliver demo [PATH] [--events N] [--overwrite] create a demo DuckDB database
 gulliver lineage --models DIR | --manifest FILE [--format openlineage|mermaid] [--namespace NS]
 gulliver impact TABLE[.COLUMN] --models DIR | --manifest FILE
 gulliver snapshot | drift [--models DIR] [--save]
-gulliver diff --left SQL --right SQL --key k1,k2 [--right-connection NAME] [--columns a,b]
+gulliver diff --left SQL --right SQL --key k1,k2 [--right-connection NAME] [--columns a,b] [--format receipt|markdown] [-o PATH]
 gulliver translate SQL --to D [--from D] [--check] [-o PATH]
 gulliver incremental SQL [--time-column C] [--unique-key K] [--period 1d] [--lookback 1] [--no-savings]   lookback must be at least 0
 gulliver check TARGET [--where W] [--unique K] [--not-null C] [--max-null C=PCT] [--accepted C=a|b] [--range C=min:max] [--fresh C=24h] [--relationship C=TABLE.C] [--min-rows N] [--max-change PCT] [--samples 0-20] [--anomaly]
