@@ -30,6 +30,8 @@ AWS_KEY = "AKIA" + "ABCDEFGHIJKLMNOP"
 NPM_TOKEN = "npm_" + "1234567890abcdefghijklmnopqrstuv" + "wxyz"
 PYPI_TOKEN = "pypi-" + "AgEIcHlwaS5vcmc" + "abcdefghijklmnopqrstuvwxyz0123456789_-" * 2
 HF_TOKEN = "hf_" + "abcdefghijklmnopqrstuvwxyz01234567"
+POSTMAN_KEY = "PMAK-" + "0123456789abcdef" + "01234567" + "-" + "a1" * 17
+AIRTABLE_KEY = "pat" + "a1" * 7 + "." + "0123456789abcdef" * 4
 
 
 @pytest.fixture
@@ -86,6 +88,10 @@ def test_value_validators():
     assert guard.category_from_value(NPM_TOKEN) == "api_key"
     assert guard.category_from_value(PYPI_TOKEN) == "api_key"
     assert guard.category_from_value(HF_TOKEN) == "api_key"
+    assert guard.category_from_value(POSTMAN_KEY) == "api_key"
+    assert guard.category_from_value(AIRTABLE_KEY) == "api_key"
+    assert guard.category_from_value(POSTMAN_KEY[:-1]) is None
+    assert guard.category_from_value(AIRTABLE_KEY[:-1]) is None
     assert guard.category_from_value("postgresql://app:hunter2secret@db.internal:5432/prod") == "credential_url"
     assert guard.category_from_value("postgres://user:password@localhost/test") == "credential_url"
     assert guard.category_from_value("mysql://root:secret123@127.0.0.1:3306/app_db") == "credential_url"
@@ -509,3 +515,10 @@ def test_credential_url_shapes_masked_in_text():
     assert masked == expected
     assert found == ["credential_url", "credential_url"]
 
+
+
+def test_postman_airtable_token_shapes_masked_in_text():
+    text = f"key is {POSTMAN_KEY} and text"
+    masked, found = guard._redact_secret_shapes(text, "mask", b"salt")
+    assert "[masked:api_key]" in masked and POSTMAN_KEY not in masked
+    assert found == ["api_key"]
