@@ -31,6 +31,7 @@ NPM_TOKEN = "npm_" + "1234567890abcdefghijklmnopqrstuv" + "wxyz"
 PYPI_TOKEN = "pypi-" + "AgEIcHlwaS5vcmc" + "abcdefghijklmnopqrstuvwxyz0123456789_-" * 2
 HF_TOKEN = "hf_" + "abcdefghijklmnopqrstuvwxyz01234567"
 SENDGRID_KEY = "SG." + "a" * 22 + "." + "b" * 43
+SLACK_WEBHOOK = "https://hooks.slack.com/" + "services/T00000000/B00000000/" + "a" * 24
 
 
 @pytest.fixture
@@ -90,6 +91,8 @@ def test_value_validators():
     assert guard.category_from_value(SENDGRID_KEY) == "api_key"
     assert guard.category_from_value("SG." + "a" * 21 + "." + "b" * 43) is None
     assert guard.category_from_value("SG." + "a" * 22 + "." + "b" * 42) is None
+    assert guard.category_from_value(SLACK_WEBHOOK) == "api_key"
+    assert guard.category_from_value("https://hooks.slack.com/" + "services/T00000000/B00000000/" + "a" * 23) is None
     assert guard.category_from_value("postgresql://app:hunter2secret@db.internal:5432/prod") == "credential_url"
     assert guard.category_from_value("postgres://user:password@localhost/test") == "credential_url"
     assert guard.category_from_value("mysql://root:secret123@127.0.0.1:3306/app_db") == "credential_url"
@@ -519,4 +522,11 @@ def test_sendgrid_token_shapes_masked_in_text():
     text = f"key is {SENDGRID_KEY} and text"
     masked, found = guard._redact_secret_shapes(text, "mask", b"salt")
     assert "[masked:api_key]" in masked and SENDGRID_KEY not in masked
+    assert found == ["api_key"]
+
+
+def test_slack_webhook_token_shapes_masked_in_text():
+    text = f"key is {SLACK_WEBHOOK} and text"
+    masked, found = guard._redact_secret_shapes(text, "mask", b"salt")
+    assert "[masked:api_key]" in masked and SLACK_WEBHOOK not in masked
     assert found == ["api_key"]
