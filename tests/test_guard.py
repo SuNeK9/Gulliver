@@ -73,7 +73,9 @@ def _settings_with_policy(tmp_path, db, policy: str, budget: str = ""):
     ("email", "email"), ("user_email", "email"), ("emailAddress", "email"), ("phone_number", "phone"),
     ("iban", "iban"), ("bsn", "bsn"), ("ssn", "ssn"), ("password_hash", "password"), ("api_key", "api_key"),
     ("apiKey", "api_key"), ("access_token", "token"), ("date_of_birth", "dob"), ("birth_date", "dob"),
-    ("ip_address", "ip"), ("zip", "postcode"), ("street_address", "address"), ("last_name", "person_name"),
+    ("ip_address", "ip"), ("mac_address", "ip"), ("macAddress", "ip"), ("zip", "postcode"),
+    ("street_address", "address"), ("home_address", "address"), ("address_line1", "address"), ("address", "address"),
+    ("last_name", "person_name"),
     ("card_number", "card"), ("client_secret", "secret"),
 ])
 def test_name_detection(name, category):
@@ -82,7 +84,8 @@ def test_name_detection(name, category):
 
 @pytest.mark.parametrize("name", ["token_count", "input_tokens", "email_verified", "ship_date", "company",
                                   "ip_country", "description", "key", "name", "signup_date", "tooltip",
-                                  "country", "event_type", "user_id", "amount", "password_reset_at"])
+                                  "country", "event_type", "user_id", "amount", "password_reset_at",
+                                  "contract_address", "wallet_address", "memory_address"])
 def test_name_detection_negatives(name):
     assert guard.category_from_name(name) is None
 
