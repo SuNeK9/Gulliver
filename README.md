@@ -942,6 +942,8 @@ For a LangGraph agent that asks a human before an expensive run, see the
 [LangGraph example](examples/langgraph/).
 For a Pydantic AI agent that answers a question through Gulliver over MCP, see the
 [Pydantic AI example](examples/pydantic_ai/).
+For an Airflow DAG with a budget check and a data check, see the
+[Airflow example](examples/airflow/).
 
 ### Lint migrations
 
