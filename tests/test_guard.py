@@ -78,6 +78,9 @@ def test_value_validators():
     assert guard.iban_valid("NL91 ABNA 0417 1643 00") and guard.iban_valid("DE89370400440532013000")
     assert not guard.iban_valid("NL91ABNA0417164301")
     assert guard.bsn_valid("111222333") and not guard.bsn_valid("111222334")
+    assert guard.rijksregisternummer_valid("85.07.30-033.28") and not guard.rijksregisternummer_valid("85.07.30-033.29")
+    assert guard.category_from_value("85.07.30-033.28") == "ssn"
+    assert guard.category_from_value("85.07.30-033.29") is None
     assert guard.phone_valid("+31 6 12345678") and not guard.phone_valid("0612345678")
     assert guard.ip_valid("192.168.1.10") and guard.ip_valid("2001:db8::1") and not guard.ip_valid("1.5")
     assert guard.category_from_value(JWT) == "jwt"
@@ -509,3 +512,8 @@ def test_credential_url_shapes_masked_in_text():
     assert masked == expected
     assert found == ["credential_url", "credential_url"]
 
+
+
+def test_rijksregisternummer_value_validator():
+    assert guard.rijksregisternummer_valid("85.07.30-033.28") and not guard.rijksregisternummer_valid("85.07.30-033.29")
+    assert guard.category_from_value("85.07.30-033.28") == "ssn"

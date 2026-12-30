@@ -203,6 +203,15 @@ def bsn_valid(text: str) -> bool:
     return total % 11 == 0
 
 
+def rijksregisternummer_valid(text: str) -> bool:
+    s = re.sub(r"[.\- ]", "", text.strip())
+    if not re.fullmatch(r"\d{11}", s):
+        return False
+    base, key = int(s[:9]), int(s[9:])
+    if 97 - (base % 97) == key:
+        return True
+    return 97 - ((2000000000 + base) % 97) == key
+
 def phone_valid(text: str) -> bool:
     s = text.strip()
     if not s.startswith("+"):
@@ -245,6 +254,8 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
         return "card"
     if bsn_valid(s):
         return "bsn"
+    if rijksregisternummer_valid(s):
+        return "ssn"
     if phone_valid(s):
         return "phone"
     if ip_valid(s):
