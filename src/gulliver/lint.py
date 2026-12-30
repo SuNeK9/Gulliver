@@ -38,9 +38,11 @@ RULES = {
     "GV018": "count-for-existence",
     "GV019": "having-on-group-column",
     "GV020": "null-comparison",
+    "GV028": "very-long-in-list",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
+LONG_IN_LIST_THRESHOLD = 500
 
 
 @dataclass
@@ -581,6 +583,19 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 f"{expression} is never true: a comparison with NULL gives NULL.",
                 "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).",
                 comparison)
+
+    # GV028 very-long-in-list: an IN (...) list with 500 or more literal values
+    for node in tree.find_all(exp.In):
+        expressions = node.expressions or []
+        if not expressions:
+            continue
+        if any(isinstance(e, (exp.Subquery, exp.Select, exp.Query)) for e in expressions):
+            continue
+        count = sum(1 for e in expressions if isinstance(e, exp.Literal))
+        if count >= LONG_IN_LIST_THRESHOLD:
+            add("GV028", "info",
+                f"IN list with {count:,} values is slow to plan, can pass the engine's size limit and fills context.",
+                "Join with the query that gave the ids, or use IN (SELECT ...).", node)
 
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
