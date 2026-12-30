@@ -509,3 +509,24 @@ def test_credential_url_shapes_masked_in_text():
     assert masked == expected
     assert found == ["credential_url", "credential_url"]
 
+
+
+@pytest.mark.parametrize("name,category", [
+    ("imie", "person_name"),
+    ("nazwisko", "person_name"),
+    ("drugie_imie", "person_name"),
+    ("data_urodzenia", "dob"),
+    ("telefon", "phone"),
+    ("numer_telefonu", "phone"),
+    ("ulica", "address"),
+    ("adres", "address"),
+    ("haslo", "password"),
+    ("pesel", "ssn"),
+])
+def test_polish_name_detection(name, category):
+    assert guard.category_from_name(name) == category
+
+
+@pytest.mark.parametrize("name", ["data_rozliczenia", "telefon_provider", "nazwisko_count", "haslo_policy", "pesel_verified"])
+def test_polish_name_detection_negatives(name):
+    assert guard.category_from_name(name) is None
