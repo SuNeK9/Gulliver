@@ -44,6 +44,8 @@ def rules_of(sql, dialect="postgres", **kw):
     ("UPDATE t SET a = 1", "GM012", "warn"),
     ("DELETE FROM t", "GM012", "warn"),
     ("TRUNCATE t", "GM012", "warn"),
+    ("GRANT SELECT ON orders TO PUBLIC", "GM021", "warn"),
+    ("GRANT ALL ON orders TO PUBLIC", "GM021", "error"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -72,6 +74,18 @@ def test_each_rule_fires(sql, rule, severity):
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
     assert found == [] and result["status"] == "ok"
+
+
+def test_gm021_grant_to_public_rules():
+    found, result = rules_of("GRANT SELECT, UPDATE ON orders TO PUBLIC")
+    assert found == [("GM021", "error")]
+    assert "SELECT, UPDATE" in result["findings"][0]["message"]
+    found, result = rules_of("GRANT SELECT ON orders TO PUBLIC")
+    assert found == [("GM021", "warn")]
+    assert "orders" in result["findings"][0]["message"]
+    for sql in ("GRANT SELECT ON orders TO app_role", "REVOKE ALL ON orders FROM PUBLIC"):
+        found, result = rules_of(sql)
+        assert found == [] and result["status"] == "ok"
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
@@ -224,7 +238,7 @@ def test_cli(tmp_path, state, capsys, monkeypatch):
     assert json.loads(capsys.readouterr().out)["lint"] == []
     assert main(["rules", "--family", "migration", "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)["rules"]
-    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == 12
+    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == len(migrations.RULES)
     assert main(["rules", "--family", "all", "--format", "markdown"]) == 0
     out = capsys.readouterr().out
     assert "| GV001 |" in out and "| GM012 | full-table-write | warn |" in out and "| GP001 |" in out
