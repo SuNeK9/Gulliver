@@ -89,8 +89,10 @@ def category_from_name(name: str) -> str | None:
     t = _tokens(name)
     if not t:
         return None
-    if _has(t, "date", "of", "birth") or _has(t, "birth", "date") or any(w in t for w in (
-            "dob", "birthdate", "birthday", "geboortedatum")):
+    if (_has(t, "date", "of", "birth") or _has(t, "birth", "date") or any(w in t for w in (
+            "dob", "birthdate", "birthday", "geboortedatum"))
+            or _has(t, "data", "nascita")
+            or _has(t, "data", "di", "nascita")):
         return "dob"
     if any(w in t for w in _NEGATORS):
         return None
@@ -114,7 +116,8 @@ def category_from_name(name: str) -> str | None:
         return "iban"
     if any(w in t for w in ("bsn", "burgerservicenummer")):
         return "bsn"
-    if any(w in t for w in ("ssn", "nino")) or _has(t, "social", "security") or _has(t, "national", "id"):
+    if (any(w in t for w in ("ssn", "nino")) or _has(t, "social", "security") or _has(t, "national", "id")
+            or _has(t, "codice", "fiscale")):
         return "ssn"
     if "passport" in t:
         return "passport"
@@ -123,13 +126,17 @@ def category_from_name(name: str) -> str | None:
             or any(w in t for w in ("pan", "ccnum", "cvv", "cvc"))):
         return "card"
     if any(w in t for w in ("phone", "mobile", "telephone", "tel", "msisdn", "cellphone", "telefoon",
-                            "telefoonnummer")):
+                            "telefoonnummer", "telefono", "cellulare")):
         return "phone"
     if any(w in t for w in ("postcode", "zip", "zipcode", "postal")):
         return "postcode"
-    if any(w in t for w in ("address", "street", "adres", "straat")):
+    if any(w in t for w in ("address", "street", "adres", "straat", "indirizzo", "residenza", "domicilio")):
         return "address"
-    if (any(w in t for w in ("surname", "achternaam", "voornaam")) or _has(t, "first", "name")
+    if (any(w in t for w in (
+            "surname", "achternaam", "voornaam", "cognome"))
+            or _has(t, "nome", "completo")
+            or _has(t, "nome", "proprio")
+            or _has(t, "first", "name")
             or _has(t, "last", "name") or _has(t, "full", "name") or _has(t, "given", "name")
             or _has(t, "family", "name") or _has(t, "maiden", "name")):
         return "person_name"
