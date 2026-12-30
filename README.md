@@ -616,6 +616,7 @@ gated queries, and the values pass the result guard.
 
 Diff key samples join parts with `|`, escaping `~` as `~~` and embedded `|` as `~p`. Parts without these
 characters are unchanged. The same escaping keeps composite uniqueness checks from confusing distinct values.
+Details: [docs/features/diff.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/diff.md).
 
 ### Translate: SQL between dialects
 
