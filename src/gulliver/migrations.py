@@ -55,6 +55,7 @@ RULES = {
     "GM010": "long-transaction",
     "GM011": "concurrently-in-transaction",
     "GM012": "full-table-write",
+    "GM024": "missing-lock-timeout",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -96,11 +97,15 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
     "GM012": ("warn", "UPDATE or DELETE without WHERE (or TRUNCATE) touches every row in one statement: a long "
                       "lock, a long transaction and a lot of write-ahead log.",
               "Backfill in batches with a WHERE on the key, or confirm the table is small."),
+    "GM024": ("info", "ALTER TABLE without SET lock_timeout first: a statement that waits for a lock makes every "
+                      "new query wait behind it (Postgres).",
+              "Put SET lock_timeout = '5s' (or SET LOCAL) before the first statement that locks an existing "
+              "table, then try again if it gives up."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
 NEW_TABLE_SKIPS = frozenset({"GM001", "GM002", "GM003", "GM005", "GM007", "GM008", "GM009", "GM012"})
-POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011"})
+POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM024"})
 BIG_TABLE_ROWS = 1_000_000
 SMALL_TABLE_ROWS = 10_000
 MAX_FINDINGS = 200
@@ -366,6 +371,8 @@ def lint_statements(statements: list[tuple[int, str]], dialect: str = "postgres"
     tx_start: int | None = None
     tx_locked: dict[str, int] = {}      # existing table -> first statement that locks it, in the open transaction
     tx_backfill: int | None = None
+    lock_timeout_set = False
+    first_lock: tuple[int, str] | None = None
 
     def close_transaction() -> None:
         nonlocal tx_start, tx_backfill
@@ -392,6 +399,13 @@ def lint_statements(statements: list[tuple[int, str]], dialect: str = "postgres"
             tx_start = number if edge == "begin" else None
             continue
         tree = _parse(text, dialect)
+        if tree is not None and isinstance(tree, exp.Set):
+            for item in tree.expressions:
+                value = item.this
+                column = value.this if isinstance(value, exp.EQ) else None
+                if isinstance(column, exp.Column) and column.name.lower() == "lock_timeout":
+                    lock_timeout_set = True
+            continue
         if tree is None or isinstance(tree, exp.Command):
             if _DDL_START.match(text):
                 checked += 1
@@ -416,6 +430,11 @@ def lint_statements(statements: list[tuple[int, str]], dialect: str = "postgres"
             target = _name(tree.this)
             if not (target and any(_matches(target, c) for c in created)):
                 tx_backfill = tx_backfill or number
+        if (first_lock is None and not lock_timeout_set and isinstance(tree, exp.Alter)
+                and str(tree.args.get("kind") or "").upper() == "TABLE"):
+            altered = _name(tree.this)
+            if altered and not any(_matches(altered, c) for c in created):
+                first_lock = (number, altered)
         new = _created_table(tree)
         if new:
             created.add(new)
@@ -426,6 +445,11 @@ def lint_statements(statements: list[tuple[int, str]], dialect: str = "postgres"
                     for k in ("this", "db", "catalog")):
                 quoted[plain] = TableRef(node, dialect).sql()
     close_transaction()
+    if first_lock is not None and dialect == "postgres":
+        findings.append(MigrationFinding(
+            "GM024", RULE_DOCS["GM024"][0],
+            f"this migration alters existing table {first_lock[1]} without SET lock_timeout first: a statement "
+            "that waits for a lock makes every new query wait behind it", first_lock[0], first_lock[1]))
 
     if table_info is not None:
         refs = sorted({f.table for f in findings if f.table})
