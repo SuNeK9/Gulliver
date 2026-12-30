@@ -66,6 +66,21 @@ def test_cli_refuses_unsupported_dialects(args, dialect, json_args, state, capsy
     assert "choose from bigquery, clickhouse, duckdb, postgres, snowflake" in out.err.replace("'", "")
 
 
+def test_cli_suggests_close_command_and_option(capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["lnit"])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "Did you mean: lint?" in err
+    assert "invalid choice: 'lnit'" in err
+
+    with pytest.raises(SystemExit) as exc:
+        main(["lint", "--dialct", "postgres"])
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "Did you mean: --dialect?" in err
+
+
 def test_cli_review_and_drift_accept_valid_dialect(state, tmp_path, capsys):
     models = tmp_path / "models"
     models.mkdir()
