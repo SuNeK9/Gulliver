@@ -149,6 +149,10 @@ def category_from_name(name: str) -> str | None:
             and (any(w in t for w in ("latitude", "longitude", "lat", "lng", "lon"))
                  or _has(t, "geo", "point"))):
         return "location"
+    if _has(t, "mac", "address"):
+        return "ip"
+    if any(w in t for w in ("contract", "wallet", "memory")) and any(w in t for w in ("address", "adres")):
+        return None
     if any(w in t for w in ("address", "street", "adres", "straat", "strasse", "anschrift", "wohnadresse", "direccion", "domicilio", "calle", "adresse", "endereco", "rua", "logradouro", "indirizzo", "residenza", "domicilio", "ulica", "sokak")):
         return "address"
     if (any(w in t for w in (

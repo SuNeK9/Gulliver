@@ -989,3 +989,16 @@ def test_location_category_policy():
     assert p.action_for("location", ["latitude"])[0] == "mask"
     assert p.action_for("location", ["last_lng"])[0] == "mask"
     assert guard.kind_of("location") == "pii"
+
+
+@pytest.mark.parametrize("name,category", [
+    ("mac_address", "ip"), ("home_address", "address"), ("address_line1", "address"),
+    ("address", "address"), ("street_address", "address"),
+])
+def test_non_postal_address_categories(name, category):
+    assert guard.category_from_name(name) == category
+
+
+@pytest.mark.parametrize("name", ["contract_address", "wallet_address", "memory_address"])
+def test_non_postal_addresses_are_not_addresses(name):
+    assert guard.category_from_name(name) is None
