@@ -644,7 +644,8 @@ gulliver incremental -f models/user_ltv.sql --time-column ts --unique-key user_i
 
 It also measures the saving on the real source ("each run would read about 172,800 of 5,000,000 rows, 96.5% fewer")
 and, on billed engines, compares dry-run bytes, telling you when you need to partition or cluster the source to
-turn fewer rows into less money. Prove the result with `gulliver diff`.
+turn fewer rows into less money. Prove the result with `gulliver diff`. Details:
+[docs/features/incremental.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/incremental.md).
 
 ### Check: data quality in one scan
 
