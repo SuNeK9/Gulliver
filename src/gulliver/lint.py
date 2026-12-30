@@ -38,6 +38,7 @@ RULES = {
     "GV018": "count-for-existence",
     "GV019": "having-on-group-column",
     "GV020": "null-comparison",
+    "GV022": "always-true-filter",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -63,6 +64,25 @@ class Finding:
 AGG_TYPES = (exp.AggFunc,)
 COMPARISONS = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.Between, exp.In, exp.Like, exp.ILike)
 JOIN_EQUALITIES = (exp.EQ, exp.NullSafeEQ)
+
+
+def _is_true_constant(node: exp.Expression, dialect: str) -> bool:
+    """True for a literal true: TRUE, 1, or an equality of two identical integer literals."""
+    node = node.unnest()
+    if isinstance(node, exp.Boolean):
+        return bool(node.this)
+    if isinstance(node, exp.Literal):
+        if node.is_int:
+            try:
+                return int(node.this) != 0
+            except (TypeError, ValueError):
+                return False
+        return False
+    if isinstance(node, exp.EQ):
+        left, right = node.this.unnest(), node.expression.unnest()
+        return (isinstance(left, exp.Literal) and isinstance(right, exp.Literal)
+                and left.sql(dialect=dialect) == right.sql(dialect=dialect))
+    return False
 
 
 def _outer_select(tree: exp.Expression) -> exp.Select | None:
@@ -104,6 +124,14 @@ def _and_parts(node: exp.Expression) -> list[exp.Expression]:
     node = node.unnest()
     if isinstance(node, exp.And):
         return _and_parts(node.this) + _and_parts(node.expression)
+    return [node]
+
+
+def _or_parts(node: exp.Expression) -> list[exp.Expression]:
+    """The top-level OR parts of a condition, looking through parentheses."""
+    node = node.unnest()
+    if isinstance(node, exp.Or):
+        return _or_parts(node.this) + _or_parts(node.expression)
     return [node]
 
 
@@ -581,6 +609,29 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 f"{expression} is never true: a comparison with NULL gives NULL.",
                 "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).",
                 comparison)
+
+    # GV022 always-true-filter: a WHERE branch that cannot filter, such as 1=1 OR ... or x = x
+    for select in tree.find_all(exp.Select):
+        where = select.args.get("where")
+        if where is None:
+            continue
+        condition = where.this.unnest()
+        if isinstance(condition, exp.Or):
+            if any(_is_true_constant(part, dialect) for part in _or_parts(condition)):
+                add("GV022", "warn",
+                    "This WHERE has an OR branch that is always true, so the whole filter lets every row through.",
+                    "Remove the always-true OR branch, or combine the conditions with AND.", where)
+        for comparison in where.find_all(exp.EQ):
+            if comparison.find_ancestor(exp.Select) is not select:
+                continue
+            left, right = comparison.this.unnest(), comparison.expression.unnest()
+            same_column = (isinstance(left, exp.Column) and isinstance(right, exp.Column)
+                           and left.sql(dialect=dialect).lower() == right.sql(dialect=dialect).lower())
+            if same_column:
+                column = left.sql(dialect=dialect)
+                add("GV022", "warn",
+                    f"{column} = {column} is true for every non-NULL row, so it filters nothing.",
+                    f"Use {column} IS NOT NULL if you mean to drop NULLs, or remove the condition.", comparison)
 
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
