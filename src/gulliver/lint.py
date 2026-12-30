@@ -44,6 +44,7 @@ RULES = {
     "GV022": "always-true-filter",
     "GV023": "always-false-filter",
     "GV030": "unused-cte",
+    "GV034": "distinct-in-semi-join",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -708,6 +709,21 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
         add("GV030", "info",
             f"CTE {cte.alias_or_name} is never read: the engine may still run it and readers must skip it.",
             "Remove the unused WITH part.", cte)
+
+    # GV034 distinct-in-semi-join: DISTINCT inside IN (...) or EXISTS (...) is wasted work.
+    for node in tree.find_all(exp.In, exp.Exists):
+        sub = node.args.get("query") if isinstance(node, exp.In) else node.this
+        select = sub.this if isinstance(sub, exp.Subquery) and isinstance(sub.this, exp.Select) else (
+            sub if isinstance(sub, exp.Select) else None)
+        if select is None or not select.args.get("distinct"):
+            continue
+        if select.args.get("limit") or select.args.get("fetch"):
+            continue
+        add("GV034", "info",
+            f"DISTINCT inside {node.sql(dialect=dialect)} does not change the answer: "
+            "IN and EXISTS only test whether a value is there.",
+            "Remove DISTINCT from the subquery: the engine then avoids a sort or hash of the duplicate keys.",
+            node)
 
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):

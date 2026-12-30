@@ -99,6 +99,11 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
               'Remove the contradictory condition, or check the values you compare.', 'none'),
     "GV030": ("info", 'A WITH part that no later part or the main query reads still costs work and forces readers to skip it.',
               'Remove the unused WITH part.', 'none'),
+    "GV034": ("info",
+              'DISTINCT inside the subquery of IN or EXISTS only removes duplicates that the '
+              'membership test ignores.',
+              'Remove DISTINCT from the subquery: the engine then avoids a sort or hash of the '
+              'duplicate keys.', 'mode=all (same rows)'),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "
