@@ -97,6 +97,8 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
               "none"),
     "GV023": ("warn", 'Two contradictory comparisons on one column in the same AND filter can never match a row.',
               'Remove the contradictory condition, or check the values you compare.', 'none'),
+    "GV030": ("info", 'A WITH part that no later part or the main query reads still costs work and forces readers to skip it.',
+              'Remove the unused WITH part.', 'none'),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "

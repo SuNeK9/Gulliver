@@ -789,3 +789,21 @@ def test_gv023_is_documented():
     rule, = [r for r in rule_docs() if r["rule"] == "GV023"]
     assert rule["name"] == "always-false-filter"
     assert rule["default_severity"] == "warn"
+
+
+@pytest.mark.parametrize("sql", [
+    "with e as (select id from events) select count(*) from users",
+    "with a as (select id from events), b as (select id from a) select count(*) from users",
+    "with online as (select id from users) select count(*) from events where kind = 'paid'",
+])
+def test_gv030_unused_cte_is_info(sql):
+    assert rules(sql)["GV030"] == "info"
+
+
+@pytest.mark.parametrize("sql", [
+    "with e as (select id from events) select count(*) from e",
+    "with a as (select id from events), b as (select id from a) select count(*) from b",
+    "with e as (select id from events) select count(*) from users where id in (select id from e)",
+])
+def test_gv030_used_or_writing_cte_stays_quiet(sql):
+    assert "GV030" not in rules(sql)
