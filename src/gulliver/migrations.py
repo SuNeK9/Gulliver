@@ -17,6 +17,7 @@ as "not a read":
   GM010  long-transaction               several locking statements, or DDL plus a backfill, in one transaction
   GM011  concurrently-in-transaction    CREATE / DROP INDEX CONCURRENTLY cannot run inside a transaction
   GM012  full-table-write               UPDATE / DELETE without WHERE, or TRUNCATE
+  GM021  grant-to-public                GRANT ... TO PUBLIC gives every user the rights, now and later
 
 A table the same migration creates is new and empty, so nothing on it locks or breaks anyone: the lock and
 NOT NULL rules skip it. With table sizes (a connection's catalog metadata, free) the lock rules become errors
@@ -55,6 +56,7 @@ RULES = {
     "GM010": "long-transaction",
     "GM011": "concurrently-in-transaction",
     "GM012": "full-table-write",
+    "GM021": "grant-to-public",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -96,6 +98,9 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
     "GM012": ("warn", "UPDATE or DELETE without WHERE (or TRUNCATE) touches every row in one statement: a long "
                       "lock, a long transaction and a lot of write-ahead log.",
               "Backfill in batches with a WHERE on the key, or confirm the table is small."),
+    "GM021": ("warn", "GRANT ... TO PUBLIC gives every user who can log in the rights in the statement, today "
+                      "and in the future.",
+              "Create a role for it and grant the rights to that role instead."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
@@ -212,7 +217,7 @@ def _is_not_null(column: exp.ColumnDef) -> bool:
     return False
 
 
-def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple[str, str, str | None]]:
+def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple]:
     """(rule, message, table) for one parsed statement."""
     out: list[tuple[str, str, str | None]] = []
     if isinstance(tree, exp.Alter) and str(tree.args.get("kind") or "").upper() == "TABLE":
@@ -306,6 +311,17 @@ def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple[st
         for t in tree.expressions:
             out.append(("GM012", f"{_name(t) or 'the table'}: TRUNCATE removes every row and takes an exclusive "
                                  "lock", _name(t)))
+    elif isinstance(tree, exp.Grant):
+        principals = [p.this.name for p in tree.args.get("principals") or []
+                      if getattr(p, "this", None) is not None and getattr(p.this, "name", None)]
+        if any(p.upper() == "PUBLIC" for p in principals):
+            privileges = [str(p.sql() or "").upper() for p in tree.args.get("privileges") or []]
+            shown = ", ".join(privileges) or "ALL"
+            securable = tree.args.get("securable")
+            table = _name(securable) if isinstance(securable, exp.Table) else None
+            write = any(p != "SELECT" for p in privileges) if privileges else True
+            out.append(("GM021", f"GRANT {shown} ON {table or 'the object'} TO PUBLIC gives every user these "
+                                 "rights, now and in the future", table, "error" if write else "warn"))
     return out
 
 
@@ -398,16 +414,18 @@ def lint_statements(statements: list[tuple[int, str]], dialect: str = "postgres"
                 unchecked.append({"statement": number, "reason": "Gulliver does not model this DDL form; it was "
                                                                  "not checked"})
             continue
-        if not isinstance(tree, (exp.Alter, exp.Create, exp.Drop, exp.Update, exp.Delete, exp.TruncateTable)):
+        if not isinstance(tree, (exp.Alter, exp.Create, exp.Drop, exp.Update, exp.Delete, exp.TruncateTable,
+                                 exp.Grant)):
             continue
         checked += 1
-        for rule, message, table in _statement(tree, dialect, tx_start is not None):
+        for rule, message, table, *extra in _statement(tree, dialect, tx_start is not None):
             if rule in POSTGRES_ONLY and dialect != "postgres":
                 continue
             is_new = table is not None and any(_matches(table, c) for c in created)
             if is_new and rule in NEW_TABLE_SKIPS:
                 continue
-            findings.append(MigrationFinding(rule, RULE_DOCS[rule][0], message, number, table))
+            findings.append(MigrationFinding(rule, (extra[0] if extra else None) or RULE_DOCS[rule][0],
+                                            message, number, table))
         if tx_start is not None:
             for locked in _locked_tables(tree):
                 if not any(_matches(locked, c) for c in created):
