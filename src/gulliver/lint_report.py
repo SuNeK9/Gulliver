@@ -91,6 +91,10 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
     "GV028": ("info", "An IN list with 500 or more literal values is slow to plan, can pass the engine's size "
                       "limit and fills the context.",
               "Join with the query that gave the ids, or use IN (SELECT ...).", "none"),
+    "GV022": ("warn", "A WHERE branch is always true: an OR with a constant true (1=1, TRUE), or a column "
+                      "compared with itself (amount = amount). Every row comes back and the query looks filtered.",
+              "Remove the always-true OR branch or use AND. For x = x use x IS NOT NULL if you mean to drop NULLs.",
+              "none"),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "

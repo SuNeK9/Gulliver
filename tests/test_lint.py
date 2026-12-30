@@ -725,3 +725,38 @@ def test_very_long_in_list_is_listed_with_rule_metadata():
     assert rule["name"] == "very-long-in-list"
     assert rule["default_severity"] == "info"
     assert rule["autofix"] == "none"
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from events where 1 = 1 or user_id = 3",
+    "select count(*) from events where true or user_id = 3",
+    "select count(*) from events where amount = amount",
+    "select count(*) from events where event_id = 5 and amount = amount",
+])
+def test_always_true_filter_flagged(sql):
+    assert rules(sql)["GV022"] == "warn"
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from events where 1 = 1 and user_id = 3",
+    "select count(*) from events a join users b on a.user_id = b.id where a.user_id = b.id",
+    "select count(*) from events where 1 = 1",
+    "select count(*) from events where true",
+])
+def test_always_true_filter_quiet(sql):
+    assert "GV022" not in rules(sql), sql
+
+
+def test_always_true_filter_advice_mentions_is_not_null():
+    found = [f for f in lint(classify("select count(*) from events where amount = amount", "duckdb").select)
+             if f.rule == "GV022"]
+    assert found and "IS NOT NULL" in found[0].fix
+
+
+def test_always_true_filter_is_listed_with_rule_metadata():
+    from gulliver.lint_report import rules as rule_docs
+
+    rule, = [r for r in rule_docs() if r["rule"] == "GV022"]
+    assert rule["name"] == "always-true-filter"
+    assert rule["default_severity"] == "warn"
+    assert rule["autofix"] == "none"
