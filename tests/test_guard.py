@@ -119,6 +119,9 @@ def test_value_validators():
     assert guard.category_from_value("86095742718") is None
     assert guard.nir_valid("255081416802538") and not guard.nir_valid("255081416802539")
     assert guard.category_from_value("255081416802538") == "ssn"
+    assert guard.codice_fiscale_valid("RSSMRA85T10A562S") and not guard.codice_fiscale_valid("RSSMRA85T10A562T")
+    assert guard.category_from_value("RSSMRA85T10A562S") == "ssn"
+    assert guard.category_from_value("RSSMRA85T10A562T") is None
     assert guard.phone_valid("+31 6 12345678") and not guard.phone_valid("0612345678")
     assert guard.ip_valid("192.168.1.10") and guard.ip_valid("2001:db8::1") and not guard.ip_valid("1.5")
     assert guard.category_from_value(JWT) == "jwt"
@@ -192,6 +195,20 @@ def test_random_digits_that_fail_luhn_are_not_cards():
             values.append(digits)
     assert all(guard.category_from_value(v) != "card" for v in values)
     assert guard.category_from_values(values)[0] is None
+
+
+def test_random_codice_fiscale_shapes_fail_the_check_digit():
+    rnd = random.Random(11)
+    letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    accepted = 0
+    for _ in range(10000):
+        s = ("".join(rnd.choice(letters) for _ in range(6))
+             + f"{rnd.randrange(100):02d}" + rnd.choice(letters)
+             + f"{rnd.randrange(100):02d}" + rnd.choice(letters)
+             + f"{rnd.randrange(1000):03d}" + rnd.choice(letters))
+        if guard.codice_fiscale_valid(s):
+            accepted += 1
+    assert accepted < 1000
 
 
 def test_column_needs_most_cells_to_match():

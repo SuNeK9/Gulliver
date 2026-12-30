@@ -315,6 +315,24 @@ def nir_valid(text: str) -> bool:
     base = s[:13].replace("2A", "19").replace("2B", "18")
     return int(s[13:]) == 97 - (int(base) % 97)
 
+_CF_ODD = dict(zip("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                   (1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 1, 0, 5, 7, 9, 13, 15, 17, 19, 21,
+                    2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23), strict=True))
+
+
+def codice_fiscale_valid(text: str) -> bool:
+    s = text.strip().upper()
+    if not re.fullmatch(r"[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z]", s):
+        return False
+    total = 0
+    for i, ch in enumerate(s[:15]):
+        if i % 2 == 0:
+            total += _CF_ODD[ch]
+        else:
+            total += int(ch) if ch.isdigit() else ord(ch) - 65
+    return chr(65 + total % 26) == s[15]
+
+
 def phone_valid(text: str) -> bool:
     s = text.strip()
     if not s.startswith("+"):
@@ -374,6 +392,8 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
     if personnummer_valid(s):
         return "ssn"
     if steuer_id_valid(s):
+        return "ssn"
+    if codice_fiscale_valid(s):
         return "ssn"
     if phone_valid(s):
         return "phone"
