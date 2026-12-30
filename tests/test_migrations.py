@@ -44,6 +44,8 @@ def rules_of(sql, dialect="postgres", **kw):
     ("UPDATE t SET a = 1", "GM012", "warn"),
     ("DELETE FROM t", "GM012", "warn"),
     ("TRUNCATE t", "GM012", "warn"),
+    ("ALTER TABLE orders DISABLE TRIGGER ALL", "GM017", "error"),
+    ("SET session_replication_role = replica", "GM017", "error"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -72,6 +74,20 @@ def test_each_rule_fires(sql, rule, severity):
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
     assert found == [] and result["status"] == "ok"
+
+
+def test_gm017_disabled_triggers_rules():
+    found, result = rules_of("ALTER TABLE orders DISABLE TRIGGER USER")
+    assert found == [("GM017", "warn")] and "orders" in result["findings"][0]["message"]
+    found, _ = rules_of("ALTER TABLE orders DISABLE TRIGGER trg")
+    assert found == [("GM017", "warn")]
+    assert rules_of("ALTER TABLE orders DISABLE TRIGGER ALL")[0] == [("GM017", "error")]
+    assert rules_of("SET LOCAL session_replication_role = 'replica'")[0] == [("GM017", "error")]
+    for sql in ("ALTER TABLE orders ENABLE TRIGGER ALL", "SET session_replication_role = DEFAULT"):
+        found, result = rules_of(sql)
+        assert found == [] and result["status"] == "ok"
+    # Postgres only
+    assert rules_of("ALTER TABLE orders DISABLE TRIGGER ALL", "snowflake")[0] == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
@@ -224,7 +240,7 @@ def test_cli(tmp_path, state, capsys, monkeypatch):
     assert json.loads(capsys.readouterr().out)["lint"] == []
     assert main(["rules", "--family", "migration", "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)["rules"]
-    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == 12
+    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == len(migrations.RULES)
     assert main(["rules", "--family", "all", "--format", "markdown"]) == 0
     out = capsys.readouterr().out
     assert "| GV001 |" in out and "| GM012 | full-table-write | warn |" in out and "| GP001 |" in out

@@ -44,8 +44,9 @@ metadata (free); no query runs.
 | GM010 | long-transaction | warn | one transaction locks several existing tables, or mixes DDL with a backfill |
 | GM011 | concurrently-in-transaction | error | `CREATE/DROP INDEX CONCURRENTLY` inside `BEGIN ... COMMIT` (Postgres): it fails |
 | GM012 | full-table-write | warn | `UPDATE` / `DELETE` without `WHERE`, or `TRUNCATE` |
+| GM017 | disabled-triggers | error | `DISABLE TRIGGER ALL` or `session_replication_role = replica` switches off foreign keys; `DISABLE TRIGGER USER` or a named trigger is a `warn` |
 
-The Postgres-only rules (GM002, GM007, GM008, GM011) run when the dialect is `postgres`. A table created in the
+The Postgres-only rules (GM002, GM007, GM008, GM011, GM017) run when the dialect is `postgres`. A table created in the
 same migration is empty, so the lock rules skip it.
 
 ## Example
