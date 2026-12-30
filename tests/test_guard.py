@@ -1005,3 +1005,23 @@ def test_non_postal_address_categories(name, category):
 @pytest.mark.parametrize("name", ["contract_address", "wallet_address", "memory_address"])
 def test_non_postal_addresses_are_not_addresses(name):
     assert guard.category_from_name(name) is None
+
+
+@pytest.mark.parametrize("name", ["nombre_producto", "nombre_ciudad", "sehir_isim", "parola_chiave", "blood_pressure_unit"])
+def test_words_with_a_second_meaning_stay_without_a_category(name):
+    assert guard.category_from_name(name) is None
+
+
+@pytest.mark.parametrize("name", ["nombre_cliente", "primer_nombre", "fecha_de_nacimiento", "nom_de_famille"])
+def test_name_words_next_to_a_word_for_a_person(name):
+    assert guard.category_from_name(name) in ("person_name", "dob")
+
+
+def test_national_card_networks_are_cards():
+    assert guard.category_from_value("2200000000000004") == "card"      # Mir
+    assert guard.category_from_value("9792030394440796") == "card"      # Troy
+
+
+def test_a_column_of_order_numbers_is_not_a_national_number():
+    rows = [str(20260000000 + i * 7919) for i in range(200)]
+    assert guard.category_from_values(rows)[0] is None

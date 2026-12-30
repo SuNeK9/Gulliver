@@ -84,84 +84,95 @@ def _has(tokens: list[str], *words: str) -> bool:
     return any(tuple(tokens[i:i + n]) == words for i in range(len(tokens) - n + 1))
 
 
+def _words(text: str) -> frozenset[str]:
+    return frozenset(text.split())
+
+
+# Words that name a category by themselves: English and Dutch first, then German, French, Spanish, Portuguese,
+# Italian, Polish and Turkish. Words with a second meaning are left out or handled below.
+_PASSWORD_WORDS = _words("""password passwd pwd passphrase wachtwoord passwort contrasena senha haslo sifre
+    parola""")
+_DOB_WORDS = _words("dob birthdate birthday geboortedatum geburtsdatum")
+_EMAIL_WORDS = _words("email mail courriel correo correio")
+_PHONE_WORDS = _words("""phone mobile telephone tel msisdn cellphone telefoon telefoonnummer telefon
+    telefonnummer handynummer telefono celular movil telefone fone cellulare telefonu""")
+_ADDRESS_WORDS = _words("""address street adres straat strasse anschrift wohnadresse adresse direccion domicilio
+    calle endereco rua logradouro indirizzo residenza ulica sokak""")
+_NAME_WORDS = _words("""surname achternaam voornaam vorname nachname familienname prenom apellido apellidos
+    sobrenome cognome imie nazwisko soyad soyadi""")
+# "nombre" and "isim" are also the name of a product or a city, so only alone or next to a word for a person
+_PLAIN_NAME_WORDS = _words("nombre nombres isim")
+_PERSON_WORDS = _words("""cliente usuario persona empleado paciente titular contacto completo primer segundo pila
+    musteri kullanici personel hasta""")
+_DOB_PHRASES = (("date", "of", "birth"), ("birth", "date"), ("fecha", "nacimiento"), ("fecha", "de", "nacimiento"),
+                ("date", "naissance"), ("date", "de", "naissance"), ("data", "nascimento"),
+                ("data", "de", "nascimento"), ("data", "nascita"), ("data", "di", "nascita"), ("data", "urodzenia"),
+                ("dogum", "tarihi"))
+_NAME_PHRASES = (("first", "name"), ("last", "name"), ("full", "name"), ("given", "name"), ("family", "name"),
+                 ("maiden", "name"), ("nom", "famille"), ("nom", "de", "famille"), ("nom", "naissance"),
+                 ("nome", "completo"), ("primeiro", "nome"), ("nome", "proprio"))
+_PUBLIC_PLACES = _words("store city station office branch shop warehouse venue")
+
+
 def category_from_name(name: str) -> str | None:
     """The sensitive category a column name suggests, or None. Conservative on purpose."""
     t = _tokens(name)
     if not t:
         return None
-    if (_has(t, "date", "of", "birth") or _has(t, "birth", "date") or any(w in t for w in (
-            "dob", "birthdate", "birthday", "geboortedatum", "geburtsdatum")) or _has(t, "fecha", "nacimiento")
-            or _has(t, "date", "naissance")
-            or _has(t, "date", "de", "naissance"))
-            or _has(t, "data", "nascimento"))
-            or _has(t, "data", "nascita")
-            or _has(t, "data", "di", "nascita"))
-            or _has(t, "data", "urodzenia"))
-            or _has(t, "dogum", "tarihi")):
+    words = set(t)
+
+    def phrase(*options: tuple[str, ...]) -> bool:
+        return any(_has(t, *option) for option in options)
+
+    if words & _DOB_WORDS or phrase(*_DOB_PHRASES):
         return "dob"
-    if _has(t, "blood", "type") or _has(t, "sexual", "orientation") or _has(t, "medical", "history"):
+    # before the negators: "type" in blood_type is part of the name
+    if phrase(("blood", "type"), ("sexual", "orientation"), ("medical", "history")):
         return "special"
-    if any(w in t for w in _NEGATORS):
+    if words & _NEGATORS:
         return None
-    if (any(w in t for w in ("password", "passwd", "pwd", "passphrase", "wachtwoord", "passwort", "contrasena"))
-            or _has(t, "mot", "de", "passe")
-            or _has(t, "mot", "passe", "senha", "haslo", "sifre", "parola")):
-        return "password"
-    if _has(t, "private", "key") or _has(t, "ssh", "key"):
+    if (words & _PASSWORD_WORDS and "chiave" not in words) or phrase(("mot", "de", "passe"), ("mot", "passe")):
+        return "password"   # parola_chiave is Italian for keyword
+    if phrase(("private", "key"), ("ssh", "key")):
         return "private_key"
-    if _has(t, "api", "key") or _has(t, "access", "key") or _has(t, "secret", "key") or _has(t, "signing", "key"):
+    if phrase(("api", "key"), ("access", "key"), ("secret", "key"), ("signing", "key")):
         return "api_key"
-    if "secret" in t or "secrets" in t:
+    if words & {"secret", "secrets"}:
         return "secret"
-    if "token" in t or "jwt" in t or _has(t, "session", "key"):
+    if words & {"token", "jwt"} or phrase(("session", "key")):
         return "token"
-    if ("credential" in t or "credentials" in t or any(w in t for w in ("otp", "totp", "hotp"))
-            or _has(t, "mfa", "code") or _has(t, "recovery", "code") or ("pin" in t and "code" in t)
-            or _has(t, "backup", "code")):
+    if (words & {"credential", "credentials", "otp", "totp", "hotp"} or {"pin", "code"} <= words
+            or phrase(("mfa", "code"), ("recovery", "code"), ("backup", "code"))):
         return "credential"
-    if any(w in t for w in ("email", "mail", "correo", "courriel", "correio")) or _has(t, "e", "mail"):
+    if words & _EMAIL_WORDS or phrase(("e", "mail")):
         return "email"
-    if any(w in t for w in ("ip", "ipv4", "ipv6", "ipaddr")) or _has(t, "remote", "addr") or _has(t, "mac", "address"):
+    if words & {"ip", "ipv4", "ipv6", "ipaddr"} or phrase(("remote", "addr"), ("mac", "address")):
         return "ip"
-    if any(w in t for w in ("iban", "rekeningnummer", "kontonummer")) or _has(t, "bank", "account"):
+    if words & {"iban", "rekeningnummer", "kontonummer"} or phrase(("bank", "account")):
         return "iban"
-    if any(w in t for w in ("bsn", "burgerservicenummer")):
+    if words & {"bsn", "burgerservicenummer"}:
         return "bsn"
-    if (any(w in t for w in ("ssn", "nino", "cpf", "pesel")) or _has(t, "social", "security") or _has(t, "national", "id")
-            or _has(t, "codice", "fiscale"))
-            or _has(t, "tc", "kimlik")):
+    if (words & {"ssn", "nino", "cpf", "pesel"}
+            or phrase(("social", "security"), ("national", "id"), ("codice", "fiscale"), ("tc", "kimlik"))):
         return "ssn"
-    if "passport" in t:
+    if "passport" in words:
         return "passport"
-    if any(w in t for w in ("diagnosis", "diagnoses", "religion", "ethnicity", "biometric", "biometrics")):
+    if words & {"diagnosis", "diagnoses", "religion", "ethnicity", "biometric", "biometrics"}:
         return "special"
-    if (_has(t, "card", "number") or _has(t, "card", "no") or _has(t, "card", "nr") or _has(t, "credit", "card")
-            or _has(t, "cc", "number")
-            or any(w in t for w in ("pan", "ccnum", "cvv", "cvc"))):
+    if (words & {"pan", "ccnum", "cvv", "cvc"}
+            or phrase(("card", "number"), ("card", "no"), ("card", "nr"), ("credit", "card"), ("cc", "number"))):
         return "card"
-    if any(w in t for w in ("phone", "mobile", "telephone", "tel", "msisdn", "cellphone", "telefoon",
-                            "telefoonnummer", "telefon", "telefonnummer", "handynummer", "telefono", "celular", "movil", "telefone", "celular", "fone", "telefono", "cellulare", "telefon", "telefonu", "telefon")):
+    if words & _PHONE_WORDS:
         return "phone"
-    if (any(w in t for w in ("postcode", "zip", "zipcode", "postal"))
-            or _has(t, "code", "postal")):
+    if words & {"postcode", "zip", "zipcode", "postal"}:
         return "postcode"
-    if (not any(w in t for w in ("store", "city", "station", "office", "branch", "shop", "warehouse", "venue"))
-            and (any(w in t for w in ("latitude", "longitude", "lat", "lng", "lon"))
-                 or _has(t, "geo", "point"))):
+    if (words & {"latitude", "longitude", "lat", "lng", "lon"} or phrase(("geo", "point"))) \
+            and not words & _PUBLIC_PLACES:
         return "location"
-    if _has(t, "mac", "address"):
-        return "ip"
-    if any(w in t for w in ("contract", "wallet", "memory")) and any(w in t for w in ("address", "adres")):
-        return None
-    if any(w in t for w in ("address", "street", "adres", "straat", "strasse", "anschrift", "wohnadresse", "direccion", "domicilio", "calle", "adresse", "endereco", "rua", "logradouro", "indirizzo", "residenza", "domicilio", "ulica", "sokak")):
-        if any(w in t for w in ("contract", "wallet", "memory")):
-            return None
-        return "address"
-    if (any(w in t for w in (
-            "surname", "achternaam", "voornaam", "vorname", "nachname", "familienname", "nombre", "nombres", "apellido", "apellidos", "imie", "nazwisko", "soyad", "soyadi", "isim"))
-            or _has(t, "first", "name")
-            or _has(t, "last", "name") or _has(t, "full", "name") or _has(t, "given", "name")
-            or _has(t, "family", "name") or _has(t, "maiden", "name")):
+    if words & _ADDRESS_WORDS:
+        return None if words & {"contract", "wallet", "memory"} else "address"
+    if (words & _NAME_WORDS or phrase(*_NAME_PHRASES)
+            or (words & _PLAIN_NAME_WORDS and (len(t) == 1 or words & _PERSON_WORDS))):
         return "person_name"
     return None
 
@@ -229,6 +240,8 @@ def _card_network(digits: str) -> bool:
         return True
     if n == 16 and (51 <= int(digits[:2]) <= 55 or 2221 <= int(digits[:4]) <= 2720):
         return True
+    if 16 <= n <= 19 and (2200 <= int(digits[:4]) <= 2204 or digits.startswith("9792")):   # Mir and Troy
+        return True
     if n == 15 and digits[:2] in ("34", "37"):
         return True
     if 16 <= n <= 19 and (digits.startswith("6011") or digits.startswith("65")
@@ -278,6 +291,7 @@ def dni_valid(text: str) -> bool:
         return False
     return s[-1] == "TRWAGMYFPDXBNJZSQVHLCKE"[num % 23]
 
+
 def pesel_valid(text: str) -> bool:
     s = text.strip()
     if not re.fullmatch(r"\d{11}", s):
@@ -288,6 +302,7 @@ def pesel_valid(text: str) -> bool:
     weights = (1, 3, 7, 9, 1, 3, 7, 9, 1, 3)
     total = sum(int(s[i]) * weights[i] for i in range(10))
     return int(s[10]) == (10 - total % 10) % 10
+
 
 def cpf_valid(text: str) -> bool:
     s = re.sub(r"[.\-]", "", text.strip())
@@ -302,12 +317,14 @@ def cpf_valid(text: str) -> bool:
             return False
     return True
 
+
 def ahv_valid(text: str) -> bool:
     s = re.sub(r"[. ]", "", text.strip())
     if not re.fullmatch(r"756\d{10}", s):
         return False
     total = sum(int(s[i]) * (3 if i % 2 else 1) for i in range(12))
     return int(s[12]) == (10 - total % 10) % 10
+
 
 def rijksregisternummer_valid(text: str) -> bool:
     s = re.sub(r"[.\- ]", "", text.strip())
@@ -318,6 +335,7 @@ def rijksregisternummer_valid(text: str) -> bool:
         return True
     return 97 - ((2000000000 + base) % 97) == key
 
+
 def tc_kimlik_valid(text: str) -> bool:
     s = text.strip()
     if not re.fullmatch(r"[1-9]\d{10}", s):
@@ -327,6 +345,7 @@ def tc_kimlik_valid(text: str) -> bool:
     if int(s[9]) != (7 * odd - even) % 10:
         return False
     return int(s[10]) == sum(int(ch) for ch in s[:10]) % 10
+
 
 def personnummer_valid(text: str) -> bool:
     s = text.strip()
@@ -342,6 +361,7 @@ def personnummer_valid(text: str) -> bool:
                 d -= 9
         total += d
     return total % 10 == 0
+
 
 def steuer_id_valid(text: str) -> bool:
     s = text.strip()
@@ -361,12 +381,14 @@ def steuer_id_valid(text: str) -> bool:
         check = 0
     return int(s[10]) == check
 
+
 def nir_valid(text: str) -> bool:
     s = re.sub(r"\s+", "", text.strip()).upper()
     if not re.fullmatch(r"[12]\d{4}(?:\d{2}|2[AB])\d{6}\d{2}", s):
         return False
     base = s[:13].replace("2A", "19").replace("2B", "18")
     return int(s[13:]) == 97 - (int(base) % 97)
+
 
 _CF_ODD = dict(zip("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ",
                    (1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 1, 0, 5, 7, 9, 13, 15, 17, 19, 21,
@@ -455,6 +477,10 @@ def ip_valid(text: str) -> bool:
     return True
 
 
+_NATIONAL_NUMBERS = (dni_valid, pesel_valid, cpf_valid, ahv_valid, rijksregisternummer_valid, tc_kimlik_valid,
+                     personnummer_valid, steuer_id_valid, codice_fiscale_valid, aadhaar_valid, hetu_valid)
+
+
 def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...] = ()) -> str | None:
     """The category a single cell matches as a whole. Only strings are checked."""
     if not isinstance(value, str):
@@ -475,33 +501,13 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
         return "email"
     if iban_valid(s):
         return "iban"
-    if nir_valid(s):
+    if nir_valid(s):          # before the card check: a NIR has 15 digits, like some cards
         return "ssn"
     if luhn_valid(s) and _card_network(re.sub(r"[ -]", "", s)):
         return "card"
     if bsn_valid(s):
         return "bsn"
-    if dni_valid(s):
-        return "ssn"
-    if pesel_valid(s):
-        return "ssn"
-    if cpf_valid(s):
-        return "ssn"
-    if ahv_valid(s):
-        return "ssn"
-    if rijksregisternummer_valid(s):
-        return "ssn"
-    if tc_kimlik_valid(s):
-        return "ssn"
-    if personnummer_valid(s):
-        return "ssn"
-    if steuer_id_valid(s):
-        return "ssn"
-    if codice_fiscale_valid(s):
-        return "ssn"
-    if aadhaar_valid(s):
-        return "ssn"
-    if hetu_valid(s):
+    if any(valid(s) for valid in _NATIONAL_NUMBERS):
         return "ssn"
     if phone_valid(s):
         return "phone"
@@ -1482,7 +1488,6 @@ def tag_columns(settings: Settings | None, conn: Connection, table: dict[str, An
             continue
         col["sensitive"] = {"category": cat or "policy", "kind": kind_of(cat) if cat else "policy",
                             "detected_by": by if cat else "policy", "action": action}
-
 
 
 def inspect_sensitive(settings: Settings, connection: str | None = None, table: str | None = None,
