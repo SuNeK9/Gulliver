@@ -640,3 +640,36 @@ def test_having_on_group_column_is_listed_with_rule_metadata():
     assert rule["default_severity"] == "info"
     assert rule["autofix"] == "none"
     assert "WHERE" in rule["fix"]
+
+
+@pytest.mark.parametrize("function", [
+    "row_number()", "rank()", "dense_rank()", "lag(ts)", "lead(ts)", "first_value(ts)", "last_value(ts)",
+])
+def test_unordered_window_ranking_flagged(function):
+    sql = f"select user_id, {function} over (partition by user_id) as v from events limit 5"
+    assert rules(sql)["GV025"] == "warn"
+
+
+def test_unordered_window_named_window():
+    unused = "select user_id, row_number() over w as rn from events window w as (partition by user_id) limit 5"
+    ordered = ("select user_id, row_number() over w as rn from events "
+               "window w as (partition by user_id order by ts) limit 5")
+    assert rules(unused)["GV025"] == "warn"
+    assert "GV025" not in rules(ordered)
+
+
+@pytest.mark.parametrize("sql", [
+    "select user_id, row_number() over (partition by user_id order by ts) as rn from events limit 5",
+    "select user_id, sum(amount) over (partition by user_id) as total from events limit 5",
+])
+def test_unordered_window_quiet(sql):
+    assert "GV025" not in rules(sql), sql
+
+
+def test_unordered_window_is_listed_with_rule_metadata():
+    from gulliver.lint_report import rules as rule_docs
+
+    rule, = [r for r in rule_docs() if r["rule"] == "GV025"]
+    assert rule["name"] == "unordered-row-number"
+    assert rule["default_severity"] == "warn"
+    assert rule["autofix"] == "none"

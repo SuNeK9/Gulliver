@@ -99,6 +99,7 @@ and returns a counterexample when rows differ; a test is not a proof, so labels 
 | GV016 order-by-random | for random row sampling, consider TABLESAMPLE / USING SAMPLE; check engine semantics |
 | GV019 having-on-group-column | move the condition to `WHERE` so rows are filtered before they are grouped; no autofix |
 | GV020 null-comparison | use `IS NULL` / `IS NOT NULL`, or `IS NOT DISTINCT FROM` for NULL-safe equality; no autofix because results change |
+| GV025 unordered-row-number | add `ORDER BY` inside `OVER (...)` (or use a named window with one); no autofix |
 
 On the CLI, `--dialect` for `lint`, `fix`, `lineage`, `impact` and `top` accepts only `duckdb`, `postgres`,
 `bigquery` or `snowflake`. Other values exit `2` and list the valid choices on stderr, even with `--json`.
