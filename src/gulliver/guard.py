@@ -203,6 +203,16 @@ def bsn_valid(text: str) -> bool:
     return total % 11 == 0
 
 
+def tc_kimlik_valid(text: str) -> bool:
+    s = text.strip()
+    if not re.fullmatch(r"[1-9]\d{10}", s):
+        return False
+    odd = sum(int(s[i]) for i in (0, 2, 4, 6, 8))
+    even = sum(int(s[i]) for i in (1, 3, 5, 7))
+    if int(s[9]) != (7 * odd - even) % 10:
+        return False
+    return int(s[10]) == sum(int(ch) for ch in s[:10]) % 10
+
 def phone_valid(text: str) -> bool:
     s = text.strip()
     if not s.startswith("+"):
@@ -245,6 +255,8 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
         return "card"
     if bsn_valid(s):
         return "bsn"
+    if tc_kimlik_valid(s):
+        return "ssn"
     if phone_valid(s):
         return "phone"
     if ip_valid(s):
