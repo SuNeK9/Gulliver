@@ -41,6 +41,8 @@ NOTION_KEY = "ntn_" + "a1" * 23
 DOCKERHUB_TOKEN = "dckr_pat_" + "a1_" * 9
 VAULT_TOKEN = "hvs." + "a1" * 45
 GRAFANA_TOKEN = "glsa_" + "a1" * 16 + "_" + "01234567"
+SUPABASE_TOKEN = "sbp_" + "0123456789abcdef" * 2 + "01234567"
+PLANETSCALE_TOKEN = "pscale_tkn_" + "a1" * 16
 
 
 @pytest.fixture
@@ -124,6 +126,10 @@ def test_value_validators():
     assert guard.category_from_value("hvs." + ("a1" * 45)[:89]) is None
     assert guard.category_from_value(GRAFANA_TOKEN) == "api_key"
     assert guard.category_from_value("glsa_" + "a1" * 16 + "_" + "0123456") is None
+    assert guard.category_from_value(SUPABASE_TOKEN) == "api_key"
+    assert guard.category_from_value(PLANETSCALE_TOKEN) == "api_key"
+    assert guard.category_from_value(SUPABASE_TOKEN[:-1]) is None
+    assert guard.category_from_value(PLANETSCALE_TOKEN[:-1]) is None
     assert guard.category_from_value("postgresql://app:hunter2secret@db.internal:5432/prod") == "credential_url"
     assert guard.category_from_value("postgres://user:password@localhost/test") == "credential_url"
     assert guard.category_from_value("mysql://root:secret123@127.0.0.1:3306/app_db") == "credential_url"
@@ -616,4 +622,11 @@ def test_grafana_token_shapes_masked_in_text():
     text = f"key is {GRAFANA_TOKEN} and text"
     masked, found = guard._redact_secret_shapes(text, "mask", b"salt")
     assert "[masked:api_key]" in masked and GRAFANA_TOKEN not in masked
+    assert found == ["api_key"]
+
+
+def test_planetscale_supabase_token_shapes_masked_in_text():
+    text = f"key is {SUPABASE_TOKEN} and text"
+    masked, found = guard._redact_secret_shapes(text, "mask", b"salt")
+    assert "[masked:api_key]" in masked and SUPABASE_TOKEN not in masked
     assert found == ["api_key"]
