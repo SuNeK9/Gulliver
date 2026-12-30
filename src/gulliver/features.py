@@ -306,7 +306,7 @@ def drift(settings: Settings, connection: str | None = None, models_dir: str | N
 # -- translate -------------------------------------------------------------------------------
 TRANSLATE_DIALECTS = ("duckdb", "postgres", "bigquery", "snowflake", "clickhouse", "sqlite", "mysql",
                       "redshift", "databricks", "trino", "tsql")
-ENGINE_DIALECTS = ("duckdb", "postgres", "bigquery", "snowflake")
+ENGINE_DIALECTS = ("duckdb", "postgres", "bigquery", "snowflake", "clickhouse", "sqlite")
 
 
 def translate(settings: Settings | None, sql: str, target: str, source: str = "duckdb",

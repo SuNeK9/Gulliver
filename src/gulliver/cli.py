@@ -137,6 +137,9 @@ def _print_human(result: dict[str, Any]) -> None:
     if "markdown" in result:
         print(result["markdown"])
         return
+    if "html" in result:
+        print(result["html"], end="")
+        return
     if result.get("receipt_id") and result.get("action"):
         print(render_markdown(result))
         preview = result.get("preview")
@@ -638,11 +641,6 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
 
             print(json.dumps(export_tools(args.format, args.toolset), indent=2))
             return 0
-        if args.command == "completion":
-            from .cli_extra import completion_script
-
-            print(completion_script(parser, args.shell), end="")
-            return 0
         if args.command == "mcp":
             from .mcp_server import main as mcp_main
 
@@ -963,6 +961,10 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
                 if result.get("receipt_id"):
                     print(f"receipt: {result['receipt_id']}", file=sys.stderr)
                 return EXIT.get(str(result.get("status")), 1)
+            if args.output and result.get("action"):   # not the rows: the receipt, or why there are none
+                from .receipts import render_markdown
+
+                _write_output(args, render_markdown(result))
         elif args.command == "receipt":
             if args.list:
                 if args.receipt_id != "latest":

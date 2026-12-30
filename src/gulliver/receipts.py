@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import html
 import csv
+import html
 import io
 import json
 from typing import Any
@@ -198,6 +198,7 @@ def render_markdown(rec: dict[str, Any]) -> str:
     lines += [f"**Next step:** {rec.get('next_step', '')}", ""]
     return "\n".join(lines)
 
+
 def render_html(rec: dict[str, Any]) -> str:
     """One file without scripts, fonts or images, that also prints well. Every value is escaped: SQL and cells can
     come from a database."""
@@ -300,10 +301,7 @@ def render_html(rec: dict[str, Any]) -> str:
     if rec.get("checks"):
         rows = []
         for c in rec["checks"]:
-            detail = ", ".join(f"{k}={v}" for k, v in c.items()
-                               if k not in ("check", "column", "passed", "samples", "samples_guard",
-                                            "samples_skipped", "sql", "sql_truncated"))
-            rows.append([c["check"], c.get("column") or "", "pass" if c.get("passed") else "FAIL", detail])
+            rows.append([c["check"], c.get("column") or "", "pass" if c.get("passed") else "FAIL", check_detail(c)])
         parts.append("<h2>Data quality checks</h2>" + table(["Check", "Column", "Result", "Detail"], rows))
         for n, c in enumerate(rec["checks"], 1):
             if c.get("sql"):

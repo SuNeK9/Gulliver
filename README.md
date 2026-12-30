@@ -106,13 +106,13 @@ And for the pipeline around the query (details in [Pipeline tools](#pipeline-too
 | `gulliver_impact` | "If I change or drop this column, what breaks?" Column-level lineage over SQL models or a dbt manifest. |
 | `gulliver_drift` | Schema changed under you: columns removed, retyped or added since the last snapshot, plus the models they break. |
 | `gulliver_diff` | "Does my refactored / migrated / incremental model return the same rows?" Key-based data diff inside the engine, also across engines. |
-| `gulliver_translate` | SQL between DuckDB, Postgres, BigQuery and Snowflake, with warnings and an optional preflight on the target. |
+| `gulliver_translate` | SQL between eleven dialects, from DuckDB and Postgres to MySQL, Databricks and T-SQL, with warnings and an optional preflight on the target. |
 | `gulliver_incremental` | A model rebuilds everything every run. Is incremental safe, what is the SQL / dbt config, and how many rows does it skip? |
 | `gulliver_check` | Data quality in one cheap scan: unique keys, not null, accepted values, ranges, freshness, relationships, row-count jumps, and anomalies against the check's own history. |
 | `gulliver_top` | "Which repeated queries cost the most, and how do I fix them?" Query history grouped by shape, with same-rows fixes priced per month. |
 | `gulliver_review` | "Is this pull request safe to merge?" New lint, breaking changes, downstream impact and cost per month of the changed models. |
 | `gulliver_explain` | "Why is this query slow?" The query plan as findings (GX001-GX005) with a next step, plus index candidates labeled heuristic or confirmed. `EXPLAIN ANALYZE` only inside the budget gate. [Details](docs/features/explain.md) |
-| `gulliver_health` | "Is something wrong in this Postgres database?" 14 checks (GH001-GH014): invalid, duplicate and unused indexes, foreign keys without an index, dead rows, sequences near their limit, long transactions, wraparound, replication. Reads catalogs only; each finding has a fix for the human. [Details](docs/features/health.md) |
+| `gulliver_health` | "Is something wrong in this Postgres database?" 16 checks (GH001-GH016): invalid, duplicate and unused indexes, foreign keys without an index, dead rows, sequences near their limit, long transactions, wraparound, replication. Reads catalogs only; each finding has a fix for the human. [Details](docs/features/health.md) |
 | `gulliver_profile` | "What is in this column?" Null share, distinct count, min, max, top values and a histogram in one budget-checked scan, through the result guard. [Details](docs/features/profile.md) |
 | `gulliver_test` | "Does this model still return the right rows?" A unit test on CSV fixture rows in a private in-memory DuckDB: no connection, no cost. [Details](docs/features/model-tests.md) |
 | `gulliver_migration_lint` | "Is this migration safe to run?" DDL checked for locks, table rewrites and dropped or renamed columns (GM001-GM024), ranked by table size with a connection. [Details](docs/features/migrations.md) |
@@ -288,7 +288,7 @@ measured in this repository. Open an issue if something here is wrong or out of 
 | How read-only is enforced | parser + function and file denylist (GS001-GS004), engine sandbox on DuckDB, read-only session | one read-only statement | read-only transaction + parser | read-only tool / IAM | keyword allowlist | a real read-only database user (strongest) | read-only mode |
 | Personal data / prompt injection in results | ✓ mask or flag, `untrusted` envelope, injection scan (patterns) | – | – | – | – | results wrapped with a warning | PII detection before running |
 | Loop and runaway detection | ✓ | – | – | – | – | – | – |
-| Index tuning, health checks | index candidates from the plan and the query history, tested as hypothetical indexes with hypopg on Postgres; 14 Postgres health checks (GH001-GH014) | – | ✓ | Postgres observability tools | opt-in health check | – | – |
+| Index tuning, health checks | index candidates from the plan and the query history, tested as hypothetical indexes with hypopg on Postgres; 16 Postgres health checks (GH001-GH016) | – | ✓ | Postgres observability tools | opt-in health check | – | – |
 | Lineage, data diff, drift, incremental, quality checks | ✓ | – | – | – | – | – | lineage and many more tools |
 | Engines | DuckDB, Postgres, SQLite (tested in CI); ClickHouse (beta, tested in CI); BigQuery, Snowflake (beta, tested with fakes) | BigQuery, Snowflake, Databricks | Postgres | many | Postgres, MySQL, MariaDB, SQL Server, Oracle, SQLite | Supabase Postgres | about 10 warehouses |
 | Tool schema in the agent's context | 6 tools, 4.5 KB by default, the rest through `gulliver_more` (all: 44.1 KB) | 4 tools | 9 tools | ≈19k tokens for 28 tools (measured by DBHub) | ≈1.4k tokens (its own claim) | ≈19k tokens (measured by DBHub) | 100+ tools |
@@ -344,7 +344,7 @@ What Gulliver does **not** do: run your pipelines, replace dbt, or give you a ho
 | SQLite | `EXPLAIN QUERY PLAN` x row counts (heuristic) | hash of the row number, seeded | free (time is the budget) | tested in CI; no rewrites, `explain` or `incremental` |
 | PostgreSQL | `EXPLAIN (FORMAT JSON)` (heuristic), partition-aware sizes | `TABLESAMPLE ... REPEATABLE` | self-hosted (time and bytes are the budget) | tested in CI against a live Postgres 16 |
 
-MotherDuck runs through the DuckDB engine: use `motherduck://my_db`, `motherduck:my_db` or `md:my_db`, with the token in the `motherduck_token` environment variable. Install the drivers you need for the others: `pip install "gulliver-mcp[bigquery]"`, `[snowflake]`, `[postgres]`, `[clickhouse]` or `[all]`.
+MotherDuck runs through the DuckDB engine: use `motherduck://my_db`, `motherduck:my_db` or `md:my_db`, with the token in the `motherduck_token` environment variable (not tested with a real account yet; [tell us](https://github.com/laaielichter/Gulliver/issues) how it goes). Install the drivers you need for the others: `pip install "gulliver-mcp[bigquery]"`, `[snowflake]`, `[postgres]`, `[clickhouse]` or `[all]`.
 Every estimate says how much to trust it: `exact`, `upper_bound`, `lower_bound`, `heuristic` or `unknown`. A
 heuristic is never called exact. For BigQuery the label is the one BigQuery puts in the dry run itself
 (`totalBytesProcessedAccuracy`); when it is missing, Gulliver says `exact` only after checking that every table is
@@ -625,7 +625,7 @@ gulliver translate --from snowflake --to bigquery -f model.sql
 gulliver translate --from duckdb --to postgres --check -c pg "select ..."   # also preflight on the target
 ```
 
-Dialects: DuckDB, Postgres, BigQuery, Snowflake, ClickHouse, SQLite, MySQL, Redshift, Databricks, Trino and T-SQL (`--from` and `--to`). `--check` needs a real engine connection, so it only works for DuckDB, Postgres, BigQuery and Snowflake; for the others the result says it was skipped.
+Dialects: DuckDB, Postgres, BigQuery, Snowflake, ClickHouse, SQLite, MySQL, Redshift, Databricks, Trino and T-SQL (`--from` and `--to`). `--check` needs a real engine connection, so it only works for the six engines Gulliver connects to; for the others the result says it was skipped.
 
 Functions the translator does not know are copied as-is and listed as warnings, so nothing is silently wrong. Warnings also cover dialect differences that do not translate one to one, such as `DATE_TRUNC` on MySQL, `CURRENT_TIMESTAMP` and `DATE_TRUNC` on SQLite, `LIMIT` on T-SQL and `GENERATE_SERIES` on Redshift.
 
@@ -1107,7 +1107,7 @@ gulliver setup [AGENT...] [--all] [--dry-run] [--force]   add the MCP server to 
 gulliver tools --format mcp|openai|gemini|anthropic [--toolset lean|core|pipeline|all|NAMES]
 gulliver mcp [--http] [--host HOST] [--port N] [--allowed-host NAME] [--toolset lean|core|pipeline|all|NAMES]   start the MCP server
 gulliver explain SQL [--analyze] [--no-indexes]   the plan as findings (GX001-GX005) and index candidates; --analyze only inside the gate
-gulliver health [--checks a,b] [--limit 25]   what is wrong in a Postgres database (GH001-GH014), with fixes for the human
+gulliver health [--checks a,b] [--limit 25]   what is wrong in a Postgres database (GH001-GH016), with fixes for the human
 gulliver profile TARGET [--where W] [--columns a,b] [--top-k 5] [--bins 10] [--max-columns 30]   column profile in one gated scan
 gulliver query [NAME] [-p NAME=VALUE]... [--params-json JSON] [--max-rows N] [--limit 20] [--offset 0]   named queries from gulliver.toml
 gulliver verify-answer SQL [--grain a,b] [--total COL --expect N | --against SQL] [--tolerance 0] [--max-checks 8]   traps in an answer, measured (GA001-GA008)

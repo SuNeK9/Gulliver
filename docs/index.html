@@ -423,7 +423,7 @@ gulliver tools --format openai   # function definitions for any API</code></pre>
   </div></div>
   <div class="tool-group"><div class="tool-head"><h3>Build it once, build it well</h3><p>Models, migrations, dialects and saved queries.</p></div><div class="tools">
     <div><code>gulliver_incremental</code><span>Can a full-rebuild model be incremental? The SQL, the dbt config and the rows it saves.</span></div>
-    <div><code>gulliver_translate</code><span>SQL between DuckDB, Postgres, BigQuery and Snowflake, with warnings.</span></div>
+    <div><code>gulliver_translate</code><span>SQL between eleven dialects, from DuckDB to MySQL and T-SQL, with warnings.</span></div>
     <div><code>gulliver_migration_lint</code><span>Lint DDL before it runs: locks, table rewrites and dropped or renamed columns, rules GM001–GM024.</span></div>
     <div><code>gulliver_query</code><span>Named queries a human saved in <code>gulliver.toml</code>, with typed parameters that are bound, never pasted. Still estimated and gated.</span></div>
   </div></div>
@@ -443,7 +443,7 @@ gulliver tools --format openai   # function definitions for any API</code></pre>
       <tr><th scope="row">Blocks side-effect functions and file access in a SELECT</th><td>Yes, plus a DuckDB engine sandbox</td><td>No</td><td>Varies; a read-only database user is strongest</td><td>No</td></tr>
       <tr><th scope="row">Personal data and prompt injection in results</th><td>Masked or flagged, rows marked untrusted</td><td>No</td><td>Some wrap results with a warning</td><td>No</td></tr>
       <tr><th scope="row">Query plan findings and index candidates</th><td>Yes, labeled heuristic or confirmed (hypopg)</td><td>No</td><td>Postgres MCP Pro tunes indexes</td><td>No</td></tr>
-      <tr><th scope="row">Health of the database itself</th><td>14 checks for Postgres, with a fix for each</td><td>No</td><td>Postgres MCP Pro: yes</td><td>No</td></tr>
+      <tr><th scope="row">Health of the database itself</th><td>16 checks for Postgres, with a fix for each</td><td>No</td><td>Postgres MCP Pro: yes</td><td>No</td></tr>
       <tr><th scope="row">Lint and cost review on pull requests</th><td>SARIF, GitHub Action, migration lint</td><td>No</td><td>No</td><td>No</td></tr>
       <tr><th scope="row">Engines</th><td>DuckDB, Postgres, SQLite; ClickHouse, BigQuery and Snowflake in beta</td><td>BigQuery, Snowflake, Databricks</td><td>Many</td><td>dbt projects</td></tr>
     </tbody>

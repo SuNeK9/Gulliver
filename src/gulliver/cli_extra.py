@@ -85,7 +85,6 @@ def add_arguments(sub: Any, add_sql_args: Any, dialects: list[str]) -> None:
                                     help="Also list index candidates, priced from the history")
 
 
-
 def _commands(parser: argparse.ArgumentParser) -> dict[str, argparse.ArgumentParser]:
     for action in parser._actions:
         if isinstance(action, argparse._SubParsersAction):
@@ -130,7 +129,7 @@ def completion_script(parser: argparse.ArgumentParser, shell: str = "bash") -> s
         entries = []
         for name in names:
             opts = " ".join(_options(commands[name]))
-            entries.append(f"        {name}) _values 'options' {opts} ;;")
+            entries.append(f"        {name}) compadd -- {opts}; _files ;;")
         return ("#compdef gulliver\n"
                 "# zsh completion for gulliver: eval \"$(gulliver completion zsh)\"\n"
                 "_gulliver() {\n"
@@ -142,7 +141,8 @@ def completion_script(parser: argparse.ArgumentParser, shell: str = "bash") -> s
                 + "\n".join(entries) + "\n"
                 "    esac\n"
                 "}\n"
-                "_gulliver \"$@\"\n")
+                # as a file in $fpath zsh calls it itself; with eval it has to be registered
+                "if [[ ${funcstack[1]} == _gulliver ]]; then _gulliver \"$@\"; else compdef _gulliver gulliver; fi\n")
     lines = ["# fish completion for gulliver: gulliver completion fish | source",
              f"complete -c gulliver -n '__fish_use_subcommand' -a '{' '.join(names)}'"]
     for name in names:

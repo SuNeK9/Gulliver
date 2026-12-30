@@ -580,7 +580,7 @@ def _register_ddl_and_test_tools(server: Any) -> None:
                  description="Lint a schema migration (DDL), the statements gulliver_lint skips: ALTER TABLE forms "
                              "that lock or rewrite a table, CREATE INDEX without CONCURRENTLY (Postgres), a NOT NULL "
                              "column added without a default, removing a column or table, type changes, missing "
-                             "IF EXISTS, long transactions and full-table changes without WHERE (rules GM001-GM012). "
+                             "IF EXISTS, long transactions and full-table changes without WHERE (rules GM001-GM024). "
                              "Takes the whole migration: several statements are fine. Nothing is run. With a "
                              "connection it reads table sizes from the catalog (metadata only, free): lock rules "
                              "become errors on big tables and the findings are ranked by size. status block = an "
@@ -728,7 +728,7 @@ def _register_plan_profile_query_tools(server: Any) -> None:
                              "invalid, duplicate and unused indexes, foreign keys without an index, connections, "
                              "long transactions, wraparound, dead rows, missing statistics, sequences near their "
                              "limit, cache, replication, constraints never validated, tables without a key "
-                             "(GH001-GH014). Each finding has a fix as SQL for a human; nothing is changed. status "
+                             "(GH001-GH016). Each finding has a fix as SQL for a human; nothing is changed. status "
                              "fail: something urgent. For one slow query use gulliver_explain.")
     def gulliver_health(
         connection: CONNECTION = None,
