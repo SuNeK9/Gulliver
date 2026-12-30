@@ -44,6 +44,8 @@ def rules_of(sql, dialect="postgres", **kw):
     ("UPDATE t SET a = 1", "GM012", "warn"),
     ("DELETE FROM t", "GM012", "warn"),
     ("TRUNCATE t", "GM012", "warn"),
+    ("LOCK TABLE orders IN ACCESS EXCLUSIVE MODE", "GM015", "warn"),
+    ("LOCK orders", "GM015", "warn"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -72,6 +74,16 @@ def test_each_rule_fires(sql, rule, severity):
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
     assert found == [] and result["status"] == "ok"
+
+
+def test_explicit_table_lock():
+    found, result = rules_of("LOCK t IN SHARE MODE")
+    assert found == [("GM015", "warn")] and result["findings"][0]["table"] == "t"
+    found, _ = rules_of("LOCK TABLE t IN ROW SHARE MODE")
+    assert found == [("GM015", "info")]
+    assert rules_of("SELECT 'lock table orders' AS note")[0] == []
+    assert rules_of("SELECT 1 -- lock table orders")[0] == []
+    assert rules_of("LOCK TABLE orders", "snowflake")[0] == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
@@ -224,7 +236,7 @@ def test_cli(tmp_path, state, capsys, monkeypatch):
     assert json.loads(capsys.readouterr().out)["lint"] == []
     assert main(["rules", "--family", "migration", "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)["rules"]
-    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == 12
+    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == len(migrations.RULES)
     assert main(["rules", "--family", "all", "--format", "markdown"]) == 0
     out = capsys.readouterr().out
     assert "| GV001 |" in out and "| GM012 | full-table-write | warn |" in out and "| GP001 |" in out
