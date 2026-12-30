@@ -44,6 +44,7 @@ metadata (free); no query runs.
 | GM010 | long-transaction | warn | one transaction locks several existing tables, or mixes DDL with a backfill |
 | GM011 | concurrently-in-transaction | error | `CREATE/DROP INDEX CONCURRENTLY` inside `BEGIN ... COMMIT` (Postgres): it fails |
 | GM012 | full-table-write | warn | `UPDATE` / `DELETE` without `WHERE`, or `TRUNCATE` |
+| GM022 | logged-switch-rewrite | warn | `ALTER TABLE ... SET UNLOGGED` / `SET LOGGED` rewrites the table; unlogged also loses rows on a crash (Postgres) |
 
 The Postgres-only rules (GM002, GM007, GM008, GM011) run when the dialect is `postgres`. A table created in the
 same migration is empty, so the lock rules skip it.
