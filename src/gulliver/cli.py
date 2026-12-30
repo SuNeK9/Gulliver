@@ -478,9 +478,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("translate", help="Translate SQL between dialects")
     _add_sql_args(p)
-    p.add_argument("--to", required=True, dest="to_dialect", choices=["duckdb", "postgres", "bigquery", "snowflake"])
-    p.add_argument("--from", dest="from_dialect", default="duckdb",
-                   choices=["duckdb", "postgres", "bigquery", "snowflake"])
+    from .features import TRANSLATE_DIALECTS
+
+    p.add_argument("--to", required=True, dest="to_dialect", choices=list(TRANSLATE_DIALECTS))
+    p.add_argument("--from", dest="from_dialect", default="duckdb", choices=list(TRANSLATE_DIALECTS))
     p.add_argument("--check", action="store_true", help="Preflight the result on the connection (-c)")
     p.add_argument("-o", "--output", metavar="PATH",
                    help="Write the translated SQL to PATH (still prints the warnings)")

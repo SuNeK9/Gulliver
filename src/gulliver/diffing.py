@@ -305,6 +305,25 @@ def translate(sql: str, source: str, target: str) -> dict[str, Any]:
     if unknown:
         warnings.append("Functions not known to the translator, copied as-is (check them by hand): "
                         + ", ".join(unknown))
+    nodes: set[str] = set()
+    try:
+        for tree in sqlglot.parse(sql, read=source):
+            if tree is not None:
+                nodes.update(type(n).__name__ for n in tree.walk())
+    except sqlglot.errors.SqlglotError:
+        pass
+    if target == "mysql" and nodes & {"TimestampTrunc", "DateTrunc"}:
+        warnings.append("MySQL has no DATE_TRUNC; it is rewritten with DATE_ADD/TIMESTAMPDIFF, check fractional "
+                        "seconds and time zones.")
+    if target == "sqlite" and nodes & {"TimestampTrunc", "DateTrunc"}:
+        warnings.append("SQLite has no TIMESTAMP_TRUNC/DATE_TRUNC; check the translated expression by hand.")
+    if target == "sqlite" and "CurrentTimestamp" in nodes:
+        warnings.append("SQLite CURRENT_TIMESTAMP is UTC with no time zone argument; check the time zone you expect.")
+    if target == "tsql" and "Limit" in nodes:
+        warnings.append("SQL Server has no LIMIT; it is rewritten with TOP or OFFSET/FETCH, which moves in "
+                        "subqueries and UNIONs.")
+    if target == "redshift" and nodes & {"ExplodingGenerateSeries", "GenerateSeries"}:
+        warnings.append("Redshift has no GENERATE_SERIES; use a numbers table or a recursive CTE.")
     return {"sql": ";\n\n".join(statements), "statements": len(statements), "warnings": sorted(set(warnings)),
             "unknown_functions": unknown}
 

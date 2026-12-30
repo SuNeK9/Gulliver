@@ -304,11 +304,15 @@ def drift(settings: Settings, connection: str | None = None, models_dir: str | N
 
 
 # -- translate -------------------------------------------------------------------------------
+TRANSLATE_DIALECTS = ("duckdb", "postgres", "bigquery", "snowflake", "clickhouse", "sqlite", "mysql",
+                      "redshift", "databricks", "trino", "tsql")
+ENGINE_DIALECTS = ("duckdb", "postgres", "bigquery", "snowflake")
+
+
 def translate(settings: Settings | None, sql: str, target: str, source: str = "duckdb",
               connection: str | None = None) -> dict[str, Any]:
-    dialects = ("duckdb", "postgres", "bigquery", "snowflake")
-    if source not in dialects or target not in dialects:
-        return _error(f"dialects must be one of {', '.join(dialects)}")
+    if source not in TRANSLATE_DIALECTS or target not in TRANSLATE_DIALECTS:
+        return _error(f"dialects must be one of {', '.join(TRANSLATE_DIALECTS)}")
     try:
         out = diffing.translate(sql, source, target)
     except Exception as exc:
@@ -318,7 +322,11 @@ def translate(settings: Settings | None, sql: str, target: str, source: str = "d
         from .core import preflight
 
         conn = settings.connection(connection)
-        if dialect_for(conn.engine) != target:
+        if target not in ENGINE_DIALECTS:
+            result["check"] = {"status": "skipped",
+                                "reason": f"{target} has no engine connection; --check needs one of "
+                                          f"{', '.join(ENGINE_DIALECTS)}"}
+        elif dialect_for(conn.engine) != target:
             result["check"] = {"status": "skipped", "reason": f"connection {conn.name} is {conn.engine}, not {target}"}
         else:
             pre = preflight(settings, out["sql"], connection=connection)

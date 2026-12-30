@@ -45,7 +45,7 @@ More tools for pipelines:
 - gulliver_impact: which models/columns break if a table or column changes (lineage over SQL models / dbt).
 - gulliver_drift: schema changes since the last snapshot, and the models they break.
 - gulliver_diff: prove two queries/tables return the same rows (after a refactor, migration or incremental change).
-- gulliver_translate: SQL between DuckDB, Postgres, BigQuery and Snowflake.
+- gulliver_translate: DuckDB, Postgres, BigQuery, Snowflake, ClickHouse, SQLite, MySQL, Redshift, Databricks, Trino, T-SQL.
 - gulliver_incremental: turn a full-rebuild model into an incremental one, with the rows it saves.
 - gulliver_check: data quality (unique, not null, accepted values, range, freshness, row count) in one scan.
 - gulliver_inspect with sensitive=true: which columns hold personal data or secrets, and the policy for each.
@@ -332,6 +332,10 @@ def _stamp_identity(server: Any) -> None:
 
 DIALECT = Annotated[Literal["duckdb", "postgres", "bigquery", "snowflake"],
                     Field(description="SQL dialect used to parse the models.")]
+TRANSLATE_DIALECT = Annotated[
+    Literal["duckdb", "postgres", "bigquery", "snowflake", "clickhouse", "sqlite", "mysql", "redshift",
+            "databricks", "trino", "tsql"],
+    Field(description="Source or target SQL dialect.")]
 MODELS = Annotated[str | None, Field(description="Folder with SQL models (*.sql, dbt-style refs allowed). "
                                                  "Use an absolute path.")]
 MANIFEST = Annotated[str | None, Field(description="Path to a dbt target/manifest.json (alternative to models_dir).")]
@@ -391,15 +395,16 @@ def _register_feature_tools(server: Any) -> None:
         return _guard(features.drift, connection=connection, models_dir=models_dir, manifest=manifest, save=save)
 
     @server.tool(name="gulliver_translate", annotations=READ_ONLY,
-                 description="Translate SQL between DuckDB, Postgres, BigQuery and Snowflake, with warnings for "
-                             "anything that may not carry over. With a connection of the target dialect it also "
-                             "preflights the result there. Otherwise no database is used. Use it for migrations "
-                             "between engines; check the warnings before trusting the result, and use gulliver_diff "
-                             "to compare the rows on both engines.")
+                 description="Translate SQL between DuckDB, Postgres, BigQuery, Snowflake, ClickHouse, SQLite, MySQL, "
+                             "Redshift, Databricks, Trino and T-SQL, with warnings for anything that may not carry "
+                             "over. With a connection of the target dialect it also preflights the result there. "
+                             "Otherwise no database is used. Use it for migrations between engines; check the "
+                             "warnings before trusting the result, and use gulliver_diff to compare the rows on both "
+                             "engines.")
     def gulliver_translate(
         sql: SQL,
-        to_dialect: DIALECT,
-        from_dialect: DIALECT = "duckdb",
+        to_dialect: TRANSLATE_DIALECT,
+        from_dialect: TRANSLATE_DIALECT = "duckdb",
         connection: CONNECTION = None,
     ) -> ToolResult:
         if connection:

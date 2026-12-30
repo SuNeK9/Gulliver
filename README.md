@@ -623,7 +623,9 @@ gulliver translate --from snowflake --to bigquery -f model.sql
 gulliver translate --from duckdb --to postgres --check -c pg "select ..."   # also preflight on the target
 ```
 
-Functions the translator does not know are copied as-is and listed as warnings, so nothing is silently wrong.
+Dialects: DuckDB, Postgres, BigQuery, Snowflake, ClickHouse, SQLite, MySQL, Redshift, Databricks, Trino and T-SQL (`--from` and `--to`). `--check` needs a real engine connection, so it only works for DuckDB, Postgres, BigQuery and Snowflake; for the others the result says it was skipped.
+
+Functions the translator does not know are copied as-is and listed as warnings, so nothing is silently wrong. Warnings also cover dialect differences that do not translate one to one, such as `DATE_TRUNC` on MySQL, `CURRENT_TIMESTAMP` and `DATE_TRUNC` on SQLite, `LIMIT` on T-SQL and `GENERATE_SERIES` on Redshift.
 
 ### Incremental: stop rebuilding everything
 
