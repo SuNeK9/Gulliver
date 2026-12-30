@@ -410,7 +410,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, default=20, help="Maximum receipts to list (default: 20)")
     p.add_argument("--status", help="Only list receipts with this status, e.g. needs_approval")
     p.add_argument("--action", help="Only list receipts with this action, e.g. run or rehearse")
-    p.add_argument("--format", choices=["markdown", "json"], default="markdown")
+    p.add_argument("--format", choices=["markdown", "json", "html"], default="markdown")
     p.add_argument("-o", "--output", metavar="PATH", help="Also write the receipt (in --format) to PATH")
 
     p = sub.add_parser("approve", help="(Human) approve a run, or --list pending approval requests")
@@ -924,6 +924,7 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
                 result = core.get_receipt(settings, args.receipt_id, fmt=args.format)
                 if result.get("status") == "ok":
                     text = (result["markdown"] if args.format == "markdown"
+                            else result["html"] if args.format == "html"
                             else json.dumps(result["receipt"], indent=2, default=str) + "\n")
                     _write_output(args, text)
         elif args.command == "approve":
