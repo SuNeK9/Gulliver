@@ -160,6 +160,7 @@ API_KEY_RE = re.compile(
     r"|https://hooks\.slack\.com/services/T[A-Z0-9]{8,12}/B[A-Z0-9]{8,12}/[A-Za-z0-9]{24}"
     r"|\d{8,10}:A[A-Za-z0-9_-]{34}"
     r"|dapi[0-9a-fA-F]{32}(?:-[0-9])?"
+    r"|shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}"
     r")(?![A-Za-z0-9])")
 PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)")
 CREDENTIAL_URL_RE = re.compile(
