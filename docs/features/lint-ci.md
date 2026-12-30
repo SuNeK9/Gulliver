@@ -50,6 +50,9 @@ using the same rules, inline ignores and `[lint]` settings as `gulliver lint FIL
 to its rule. To use PostgreSQL in place of the configured dialect (default `duckdb`), pass `lsp --dialect postgres`.
 The server needs no database connection or model call.
 
+For local files, Gulliver checks the unsaved buffer using the file's path. In a dbt project,
+`{{ this }}` uses the model name and the renderer can find project variables and macros.
+
 ### Try a quick fix
 
 Open a `.sql` file and put the cursor on `distinct` in this query.
@@ -65,6 +68,11 @@ Review the edit in the buffer and save when ready.
 Gulliver answers `textDocument/codeAction` with a `quickfix` only when the file linter can verify the
 same rows and place the edits exactly. It groups edits verified together for one statement. A rewrite
 that would remove a comment, change a Jinja expression, or require an unknown column type stays manual.
+
+If the editor supports `workspace.workspaceEdit.documentChanges` and sends document versions,
+each quick fix targets the version Gulliver checked. The editor can reject the edit if you have
+typed since then. Otherwise the server returns `changes`, which carries no version. In that case,
+request a fresh quick fix after changing the buffer.
 
 ### VS Code
 

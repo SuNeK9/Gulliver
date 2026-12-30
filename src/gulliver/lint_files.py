@@ -795,20 +795,24 @@ def _place_fix(result: FileResult, rendered: Rendered, lines: _Lines, chunk: Chu
 def lint_file(file: Path, dialect: str = "duckdb", config: LintConfig | None = None,
               metadata: Metadata | None = None, with_fixes: bool = True,
               warn_unused_ignores: bool | None = None, compiled: str | os.PathLike[str] | None = None,
-              *, line_range: tuple[int, int] | None = None) -> FileResult:
-    """Optionally limit statement checks to those touching a range of source lines (1-based, inclusive)."""
+              *, line_range: tuple[int, int] | None = None, source: str | None = None) -> FileResult:
+    """Lint the file or its unsaved source, keeping the file's model name and project context.
+
+    Optionally limit statement checks to those touching a range of source lines (1-based, inclusive).
+    """
     config = config or LintConfig()
     unused_flag = config.warn_unused_ignores if warn_unused_ignores is None else warn_unused_ignores
     result = FileResult(display_path(file), file)
-    try:
-        # newline="": keep \r\n so edits and the written file keep the original line endings
-        with open(file, encoding="utf-8", newline="") as fh:
-            source = fh.read()
-    except (OSError, UnicodeDecodeError) as exc:
-        result.findings.append(FileFinding(result.path, "GV900", config.severity.get("GV900", "error"),
-                                           f"Could not read the file: {exc}", "Save it as UTF-8 text.",
-                                           1, 1, 1, 1, 0, ""))
-        return result
+    if source is None:
+        try:
+            # newline="": keep \r\n so edits and the written file keep the original line endings
+            with open(file, encoding="utf-8", newline="") as fh:
+                source = fh.read()
+        except (OSError, UnicodeDecodeError) as exc:
+            result.findings.append(FileFinding(result.path, "GV900", config.severity.get("GV900", "error"),
+                                               f"Could not read the file: {exc}", "Save it as UTF-8 text.",
+                                               1, 1, 1, 1, 0, ""))
+            return result
     if source.startswith("\ufeff"):  # a UTF-8 BOM (Windows editors): not SQL; fix --write puts it back
         result.bom = True
         source = source[1:]
