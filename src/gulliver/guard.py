@@ -249,6 +249,13 @@ def cpf_valid(text: str) -> bool:
             return False
     return True
 
+def ahv_valid(text: str) -> bool:
+    s = re.sub(r"[. ]", "", text.strip())
+    if not re.fullmatch(r"756\d{10}", s):
+        return False
+    total = sum(int(s[i]) * (3 if i % 2 else 1) for i in range(12))
+    return int(s[12]) == (10 - total % 10) % 10
+
 def phone_valid(text: str) -> bool:
     s = text.strip()
     if not s.startswith("+"):
@@ -296,6 +303,8 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
     if pesel_valid(s):
         return "ssn"
     if cpf_valid(s):
+        return "ssn"
+    if ahv_valid(s):
         return "ssn"
     if phone_valid(s):
         return "phone"
