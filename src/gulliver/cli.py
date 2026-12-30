@@ -6,7 +6,9 @@ Exit codes: 0 ok/warn/skipped, 1 error, 2 block, 3 needs_rehearsal / needs_appro
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -14,6 +16,34 @@ from typing import Any
 from . import __version__, core
 from .config import ConfigError, load_settings
 from .engines import DIALECTS
+
+
+class _Parser(argparse.ArgumentParser):
+    """Argument parser that adds a 'Did you mean' line for a mistyped command or option."""
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        self._suggest(message)
+        super().error(message)
+
+    def _suggest(self, message: str) -> None:
+        m = re.search(r"invalid choice: '([^']+)' \(choose from (.*)\)", message)
+        if m:
+            choices = [c.strip().strip("'\"") for c in m.group(2).split(", ")]
+            close = difflib.get_close_matches(m.group(1), choices, n=1, cutoff=0.6)
+            if close:
+                self._print_message(f"Did you mean: {close[0]}?\n", sys.stderr)
+            return
+        m = re.search(r"unrecognized arguments: (--?[A-Za-z0-9_-]+)", message)
+        if m:
+            options = set(self._option_string_actions)
+            for action in self._actions:
+                if isinstance(action, argparse._SubParsersAction):
+                    for subparser in action.choices.values():
+                        options.update(subparser._option_string_actions)
+            close = difflib.get_close_matches(m.group(1), sorted(options), n=1, cutoff=0.6)
+            if close:
+                self._print_message(f"Did you mean: {close[0]}?\n", sys.stderr)
+
 
 EXIT = {"ok": 0, "warn": 0, "skipped": 0, "error": 1, "block": 2, "needs_rehearsal": 3, "needs_approval": 3,
         "fail": 4}
@@ -249,7 +279,7 @@ def _add_sql_args(p: argparse.ArgumentParser) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="gulliver",
         description="Test on tiny data before you run on giant data.",
         epilog="Workflow: inspect -> preflight -> rehearse -> run -> receipt. Docs: "
