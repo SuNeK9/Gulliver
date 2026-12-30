@@ -18,6 +18,7 @@ as "not a read":
   GM011  concurrently-in-transaction    CREATE / DROP INDEX CONCURRENTLY cannot run inside a transaction
   GM012  full-table-write               UPDATE / DELETE without WHERE, or TRUNCATE
   GM021  grant-to-public                GRANT ... TO PUBLIC gives every user the rights, now and later
+  GM020  replace-table                  CREATE OR REPLACE TABLE drops the old table and its rows
 
 A table the same migration creates is new and empty, so nothing on it locks or breaks anyone: the lock and
 NOT NULL rules skip it. With table sizes (a connection's catalog metadata, free) the lock rules become errors
@@ -57,6 +58,7 @@ RULES = {
     "GM011": "concurrently-in-transaction",
     "GM012": "full-table-write",
     "GM021": "grant-to-public",
+    "GM020": "replace-table",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -101,6 +103,9 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
     "GM021": ("warn", "GRANT ... TO PUBLIC gives every user who can log in the rights in the statement, today "
                       "and in the future.",
               "Create a role for it and grant the rights to that role instead."),
+    "GM020": ("warn", "CREATE OR REPLACE TABLE drops the existing table and its rows before it is recreated in "
+                      "one statement.",
+              "Write to a new name and swap, or keep a copy of the old rows."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
@@ -277,11 +282,16 @@ def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple]:
                                      "blocks writes while the index is built", table))
             if not tree.args.get("exists"):
                 out.append(("GM006", f"CREATE INDEX {index} has no IF NOT EXISTS", table))
-        elif kind == "TABLE" and not tree.args.get("exists") and not tree.args.get("replace"):
+        elif kind == "TABLE":
             target = tree.this.this if isinstance(tree.this, exp.Schema) else tree.this
             temporary = any(isinstance(p, exp.TemporaryProperty)
                             for p in (tree.args.get("properties").expressions if tree.args.get("properties") else []))
-            if not temporary:
+            if tree.args.get("replace"):
+                if not temporary:
+                    name = _name(target)
+                    out.append(("GM020", f"{name or 'the table'}: CREATE OR REPLACE TABLE drops the old table "
+                                          "and its rows", name))
+            elif not tree.args.get("exists") and not temporary:
                 out.append(("GM006", f"CREATE TABLE {_name(target) or '?'} has no IF NOT EXISTS", None))
     elif isinstance(tree, exp.Drop):
         kind = str(tree.args.get("kind") or "").upper()

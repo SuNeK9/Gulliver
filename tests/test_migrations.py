@@ -46,6 +46,7 @@ def rules_of(sql, dialect="postgres", **kw):
     ("TRUNCATE t", "GM012", "warn"),
     ("GRANT SELECT ON orders TO PUBLIC", "GM021", "warn"),
     ("GRANT ALL ON orders TO PUBLIC", "GM021", "error"),
+    ("CREATE OR REPLACE TABLE orders AS SELECT 1 AS id", "GM020", "warn"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -64,7 +65,6 @@ def test_each_rule_fires(sql, rule, severity):
     "ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES u (id) NOT VALID",
     "ALTER TABLE t ALTER COLUMN a DROP NOT NULL",
     "CREATE TABLE IF NOT EXISTS t (a int NOT NULL)",
-    "CREATE OR REPLACE TABLE t (a int)",
     "CREATE TEMP TABLE scratch (a int)",
     "UPDATE t SET a = 1 WHERE id BETWEEN 1 AND 1000",
     "DELETE FROM t WHERE id < 10",
@@ -86,6 +86,19 @@ def test_gm021_grant_to_public_rules():
     for sql in ("GRANT SELECT ON orders TO app_role", "REVOKE ALL ON orders FROM PUBLIC"):
         found, result = rules_of(sql)
         assert found == [] and result["status"] == "ok"
+
+
+def test_gm020_replace_table_rules():
+    for dialect in ("snowflake", "bigquery", "duckdb", "postgres"):
+        found, _ = rules_of("CREATE OR REPLACE TABLE orders AS SELECT 1 AS id", dialect)
+        assert found == [("GM020", "warn")]
+        found, _ = rules_of("CREATE OR REPLACE TABLE orders (id int)", dialect)
+        assert found == [("GM020", "warn")]
+    for sql in ("CREATE OR REPLACE VIEW v AS SELECT 1",
+                "CREATE OR REPLACE FUNCTION f() RETURNS int AS 'select 1' LANGUAGE sql",
+                "CREATE OR REPLACE TEMPORARY TABLE t (a int)"):
+        found, _ = rules_of(sql, "snowflake")
+        assert found == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():

@@ -45,6 +45,7 @@ metadata (free); no query runs.
 | GM011 | concurrently-in-transaction | error | `CREATE/DROP INDEX CONCURRENTLY` inside `BEGIN ... COMMIT` (Postgres): it fails |
 | GM012 | full-table-write | warn | `UPDATE` / `DELETE` without `WHERE`, or `TRUNCATE` |
 | GM021 | grant-to-public | warn | `GRANT ... TO PUBLIC`: every user gets the rights (`error` for `ALL` and write rights, `warn` for `SELECT`) |
+| GM020 | replace-table | warn | `CREATE OR REPLACE TABLE` drops the old table and its rows |
 
 The Postgres-only rules (GM002, GM007, GM008, GM011) run when the dialect is `postgres`. A table created in the
 same migration is empty, so the lock rules skip it.
