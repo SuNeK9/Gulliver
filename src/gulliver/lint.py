@@ -47,6 +47,7 @@ RULES = {
     "GV034": "distinct-in-semi-join",
     "GV026": "filtered-left-join",
     "GV027": "timestamp-between",
+    "GV033": "or-across-columns",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -776,6 +777,40 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
             f"Compare with a half-open range instead: {col.sql(dialect=dialect)} >= "
             f"{low.sql(dialect=dialect)} AND {col.sql(dialect=dialect)} < <the day after {high.this}>.", between)
 
+    # GV033 or-across-columns: OR of equalities on different columns cannot use one index.
+    for select in tree.find_all(exp.Select):
+        where = select.args.get("where")
+        if where is None:
+            continue
+        parts = _or_parts(where.this)
+        if len(parts) < 2:
+            continue
+        cols: list[exp.Column] = []
+        ok = True
+        for part in parts:
+            part = part.unnest()
+            if not isinstance(part, exp.EQ):
+                ok = False
+                break
+            left, right = part.this, part.expression
+            if isinstance(left, exp.Column) and isinstance(right, exp.Literal):
+                cols.append(left)
+            elif isinstance(right, exp.Column) and isinstance(left, exp.Literal):
+                cols.append(right)
+            else:
+                ok = False
+                break
+        if not ok:
+            continue
+        keys = {(c.table.lower(), c.name.lower()) for c in cols}
+        if len(keys) < 2:
+            continue
+        names = ", ".join(c.sql(dialect=dialect) for c in cols)
+        add("GV033", "info",
+            f"OR over different columns ({names}) usually cannot use one index, so the engine may read the whole table.",
+            "Split it into two queries with UNION ALL (add AND <first column> IS DISTINCT FROM <first value> "
+            "to the second half, because a row that matches both would come back twice).", where.this)
+
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
         where = select.args.get("where")
@@ -1117,3 +1152,10 @@ def _column_type(col: exp.Column, table_info: dict[str, dict] | None) -> str | N
                 if typ:
                     return typ
     return None
+
+
+def _or_parts(node: exp.Expression) -> list[exp.Expression]:
+    node = node.unnest()
+    if isinstance(node, exp.Or):
+        return _or_parts(node.this) + _or_parts(node.expression)
+    return [node]

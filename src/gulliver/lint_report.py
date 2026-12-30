@@ -113,6 +113,12 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
               'BETWEEN two date-only literals on a timestamp column stops at midnight at the '
               'start of the upper date, so the last day is lost.',
               'Use a half-open range: ts >= start AND ts < the day after the end.', 'none'),
+    "GV033": ("info",
+              'An OR of equalities on different columns usually cannot use one index, so the '
+              'engine may read the whole table.',
+              'Split it into two queries with UNION ALL (add AND <first column> IS DISTINCT '
+              'FROM <first value> to the second half, because a row that matches both would '
+              'come back twice).', 'none'),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "
