@@ -38,6 +38,7 @@ RULES = {
     "GV018": "count-for-existence",
     "GV019": "having-on-group-column",
     "GV020": "null-comparison",
+    "GV030": "unused-cte",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -582,6 +583,12 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).",
                 comparison)
 
+    # GV030 unused-cte: a WITH part that nothing reads.
+    for cte in _unused_ctes(tree):
+        add("GV030", "info",
+            f"CTE {cte.alias_or_name} is never read: the engine may still run it and readers must skip it.",
+            "Remove the unused WITH part.", cte)
+
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
         where = select.args.get("where")
@@ -818,3 +825,27 @@ def summarize(findings: list[Finding]) -> dict[str, int]:
     for f in findings:
         out[f.severity] += 1
     return out
+
+
+def _unused_ctes(tree: exp.Expression) -> list[exp.CTE]:
+    ctes = [c for c in tree.find_all(exp.CTE) if c.alias_or_name]
+    names = {c.alias_or_name.lower(): c for c in ctes}
+    if not names:
+        return []
+    writes = {n for n, c in names.items()
+              if c.this.find(exp.Insert, exp.Update, exp.Delete, exp.Merge) is not None}
+    inside = {id(t) for c in names.values() for t in c.this.find_all(exp.Table)}
+    main_refs = {t.name.lower() for t in tree.find_all(exp.Table)
+                 if id(t) not in inside and t.name.lower() in names}
+    graph = {n: {t.name.lower() for t in c.this.find_all(exp.Table) if t.name.lower() in names}
+             for n, c in names.items()}
+    used = set(main_refs)
+    changed = True
+    while changed:
+        changed = False
+        for name in list(used):
+            for dep in graph.get(name, ()):
+                if dep not in used:
+                    used.add(dep)
+                    changed = True
+    return [c for n, c in names.items() if n not in used and n not in writes]
