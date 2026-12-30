@@ -55,6 +55,7 @@ RULES = {
     "GM010": "long-transaction",
     "GM011": "concurrently-in-transaction",
     "GM012": "full-table-write",
+    "GM018": "risky-column-type",
 }
 # id -> (default severity, what it means, how to fix)
 RULE_DOCS: dict[str, tuple[str, str, str]] = {
@@ -96,11 +97,14 @@ RULE_DOCS: dict[str, tuple[str, str, str]] = {
     "GM012": ("warn", "UPDATE or DELETE without WHERE (or TRUNCATE) touches every row in one statement: a long "
                       "lock, a long transaction and a lot of write-ahead log.",
               "Backfill in batches with a WHERE on the key, or confirm the table is small."),
+    "GM018": ("info", "money depends on a server setting, char(n) pads with spaces, and timestamp without time "
+                      "zone forgets the time zone.",
+              "Use numeric, text, and timestamptz instead."),
 }
 SEVERITY_ORDER = {"error": 0, "warn": 1, "info": 2}
 SIZE_RULES = frozenset({"GM002", "GM005", "GM007", "GM008", "GM012"})  # how bad depends on the table size
 NEW_TABLE_SKIPS = frozenset({"GM001", "GM002", "GM003", "GM005", "GM007", "GM008", "GM009", "GM012"})
-POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011"})
+POSTGRES_ONLY = frozenset({"GM002", "GM007", "GM008", "GM011", "GM018"})
 BIG_TABLE_ROWS = 1_000_000
 SMALL_TABLE_ROWS = 10_000
 MAX_FINDINGS = 200
@@ -203,6 +207,11 @@ def _has_value_for_old_rows(column: exp.ColumnDef) -> bool:
     return dtype is not None and "SERIAL" in dtype.sql().upper()
 
 
+def _risky_column_type(dtype: exp.DataType | None) -> bool:
+    return isinstance(dtype, exp.DataType) and dtype.this in (
+        exp.DataType.Type.MONEY, exp.DataType.Type.CHAR, exp.DataType.Type.TIMESTAMP)
+
+
 def _is_not_null(column: exp.ColumnDef) -> bool:
     for kind in _constraint_kinds(column):
         if isinstance(kind, exp.PrimaryKeyColumnConstraint):
@@ -224,6 +233,10 @@ def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple[st
                 if _is_not_null(action) and not _has_value_for_old_rows(action):
                     out.append(("GM001", f"{shown}: new column {col} is NOT NULL and has no DEFAULT, so the "
                                          "statement fails when the table has rows", table))
+                if _risky_column_type(action.args.get("kind")):
+                    dtype = action.args["kind"]
+                    out.append(("GM018", f"{shown}: column {col} has type {dtype.sql(dialect=dialect)}: money, "
+                                         "char(n) and timestamp without time zone are risky", table))
                 if not action.args.get("exists"):
                     out.append(("GM006", f"{shown}: ADD COLUMN {col} has no IF NOT EXISTS", table))
             elif isinstance(action, exp.Drop):
@@ -272,12 +285,23 @@ def _statement(tree: exp.Expression, dialect: str, in_tx: bool) -> list[tuple[st
                                      "blocks writes while the index is built", table))
             if not tree.args.get("exists"):
                 out.append(("GM006", f"CREATE INDEX {index} has no IF NOT EXISTS", table))
-        elif kind == "TABLE" and not tree.args.get("exists") and not tree.args.get("replace"):
-            target = tree.this.this if isinstance(tree.this, exp.Schema) else tree.this
-            temporary = any(isinstance(p, exp.TemporaryProperty)
-                            for p in (tree.args.get("properties").expressions if tree.args.get("properties") else []))
-            if not temporary:
-                out.append(("GM006", f"CREATE TABLE {_name(target) or '?'} has no IF NOT EXISTS", None))
+        elif kind == "TABLE":
+            schema = tree.this if isinstance(tree.this, exp.Schema) else None
+            if schema is not None:
+                target_name = _name(schema.this)
+                shown = target_name or "the table"
+                for column in schema.expressions:
+                    if isinstance(column, exp.ColumnDef) and _risky_column_type(column.args.get("kind")):
+                        dtype = column.args["kind"]
+                        out.append(("GM018", f"{shown}: column {column.name} has type "
+                                             f"{dtype.sql(dialect=dialect)}: money, char(n) and timestamp "
+                                             "without time zone are risky", target_name))
+            if not tree.args.get("exists") and not tree.args.get("replace"):
+                target = tree.this.this if isinstance(tree.this, exp.Schema) else tree.this
+                temporary = any(isinstance(p, exp.TemporaryProperty)
+                                for p in (tree.args.get("properties").expressions if tree.args.get("properties") else []))
+                if not temporary:
+                    out.append(("GM006", f"CREATE TABLE {_name(target) or '?'} has no IF NOT EXISTS", None))
     elif isinstance(tree, exp.Drop):
         kind = str(tree.args.get("kind") or "").upper()
         names = [n for n in (_name(t) for t in tree.args.get("tables") or [tree.this]) if n]

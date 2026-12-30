@@ -44,6 +44,8 @@ def rules_of(sql, dialect="postgres", **kw):
     ("UPDATE t SET a = 1", "GM012", "warn"),
     ("DELETE FROM t", "GM012", "warn"),
     ("TRUNCATE t", "GM012", "warn"),
+    ("CREATE TABLE IF NOT EXISTS t (price money)", "GM018", "info"),
+    ("ALTER TABLE t ADD COLUMN IF NOT EXISTS code char(10)", "GM018", "info"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -68,10 +70,23 @@ def test_each_rule_fires(sql, rule, severity):
     "DELETE FROM t WHERE id < 10",
     "SELECT * FROM t",
     "SET lock_timeout = '5s'",
+    "CREATE TABLE IF NOT EXISTS t (a numeric, b varchar(10), c text, d timestamptz)",
 ])
 def test_safe_forms_are_clean(sql):
     found, result = rules_of(sql)
     assert found == [] and result["status"] == "ok"
+
+
+def test_risky_column_types():
+    result = migrations.lint_sql("CREATE TABLE IF NOT EXISTS t (id bigint primary key, price money, code char(10), "
+                                 "made timestamp)")
+    messages = [f["message"] for f in result["findings"]]
+    assert [(f["rule"], f["severity"]) for f in result["findings"]] == [("GM018", "info")] * 3
+    assert any("price" in m for m in messages) and any("code" in m for m in messages) \
+        and any("made" in m for m in messages)
+    found, _ = rules_of("ALTER TABLE t ADD COLUMN IF NOT EXISTS made timestamp")
+    assert ("GM018", "info") in found
+    assert [r for r, _ in rules_of("CREATE TABLE IF NOT EXISTS t (price money)", "snowflake")[0]] == []
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
@@ -224,7 +239,7 @@ def test_cli(tmp_path, state, capsys, monkeypatch):
     assert json.loads(capsys.readouterr().out)["lint"] == []
     assert main(["rules", "--family", "migration", "--json"]) == 0
     listed = json.loads(capsys.readouterr().out)["rules"]
-    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == 12
+    assert [r["rule"] for r in listed] == sorted(migrations.RULES) and len(listed) == len(migrations.RULES)
     assert main(["rules", "--family", "all", "--format", "markdown"]) == 0
     out = capsys.readouterr().out
     assert "| GV001 |" in out and "| GM012 | full-table-write | warn |" in out and "| GP001 |" in out
