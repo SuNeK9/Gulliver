@@ -115,7 +115,7 @@ And for the pipeline around the query (details in [Pipeline tools](#pipeline-too
 | `gulliver_health` | "Is something wrong in this Postgres database?" 14 checks (GH001-GH014): invalid, duplicate and unused indexes, foreign keys without an index, dead rows, sequences near their limit, long transactions, wraparound, replication. Reads catalogs only; each finding has a fix for the human. [Details](docs/features/health.md) |
 | `gulliver_profile` | "What is in this column?" Null share, distinct count, min, max, top values and a histogram in one budget-checked scan, through the result guard. [Details](docs/features/profile.md) |
 | `gulliver_test` | "Does this model still return the right rows?" A unit test on CSV fixture rows in a private in-memory DuckDB: no connection, no cost. [Details](docs/features/model-tests.md) |
-| `gulliver_migration_lint` | "Is this migration safe to run?" DDL checked for locks, table rewrites and dropped or renamed columns (GM001-GM012), ranked by table size with a connection. [Details](docs/features/migrations.md) |
+| `gulliver_migration_lint` | "Is this migration safe to run?" DDL checked for locks, table rewrites and dropped or renamed columns (GM001-GM024), ranked by table size with a connection. [Details](docs/features/migrations.md) |
 | `gulliver_query` | Named queries a human defined in `gulliver.toml`, with typed parameters that are bound, never pasted. Still gated, with an estimate and a receipt. [Details](docs/features/queries.md) |
 | `gulliver_verify_answer` | "Is this number right?" Measures the silent traps of an answer on the real data: joins that repeat rows (fan-out, chasm traps) or leave rows out, NOT IN with NULLs, the grain, and the total against a second formulation (GA001-GA008). `fail` = do not present it. [Details](docs/features/verify-answer.md) |
 
@@ -906,7 +906,7 @@ gulliver lint migrations/                        # migration files get the GM ru
 gulliver lint db/ --migrations --dialect postgres --metadata -c prod    # full severity, ranked by table size
 ```
 
-DDL was "not a read, skipped". The migration rules GM001-GM012 flag a NOT NULL column without a default, an
+DDL was "not a read, skipped". The migration rules GM001-GM024 flag a NOT NULL column without a default, an
 index built without `CONCURRENTLY`, dropped or renamed columns and tables, type changes, missing `IF EXISTS`
 and long transactions. Details:
 [docs/features/migrations.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/migrations.md).
@@ -1008,7 +1008,7 @@ migration|dbt`):
 
 | Family | Rules | Where they run |
 |---|---|---|
-| Migration (DDL) | GM001-GM012 | `gulliver lint --migrations`, files that look like migrations, `gulliver_migration_lint` |
+| Migration (DDL) | GM001-GM024 | `gulliver lint --migrations`, files that look like migrations, `gulliver_migration_lint` |
 | dbt project | GP001-GP004 | `gulliver review` with a dbt manifest, on changed models |
 
 Answer checks from `gulliver verify-answer` are GA001-GA008 ([Verify the answer](#verify-the-answer)); they are
@@ -1025,7 +1025,7 @@ gulliver lint SQL [--dialect D]       scale lint of one query
 gulliver lint PATH... [--format text|json|sarif|github|gitlab|junit|markdown] [--fail-on error|warn|info|never]
                       [--exclude GLOB] [--warn-unused-ignores] [--metadata] [-o PATH]   files and folders (CI)
                       [--baseline FILE] [--write-baseline [FILE]]   report only findings not in the baseline
-gulliver lint --migrations SQL | PATH...   also the migration rules GM001-GM012 (DDL); [lint] migrations = "on"
+gulliver lint --migrations SQL | PATH...   also the migration rules GM001-GM024 (DDL); [lint] migrations = "on"
 gulliver rules [--format text|markdown|json] [--family scale|migration|dbt|all]   every lint rule: id, name, severity, autofix
 gulliver test MODEL.sql --given [TABLE=]FILE.csv --expect FILE.csv [--key K] [--dialect D]   unit-test a model on fixture rows
 gulliver test MODEL.sql --generate DIR [--seed 0]   write edge-case fixtures and expected.csv

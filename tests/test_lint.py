@@ -1014,5 +1014,4 @@ def test_new_rules_stay_quiet_when_the_query_is_right(sql):
 @pytest.mark.parametrize("dialect, found", [("postgres", True), ("sqlite", True), ("bigquery", False),
                                             ("snowflake", False), ("clickhouse", False)])
 def test_or_across_columns_only_where_an_index_exists(dialect, found):
-    stmt = parse_statement("select id from t where a = 5 or b = 'x' limit 10", dialect)
-    assert ("GV033" in {f.rule for f in lint(stmt.select, dialect)}) is found
+    assert ("GV033" in rules("select id from t where a = 5 or b = 'x' limit 10", dialect)) is found

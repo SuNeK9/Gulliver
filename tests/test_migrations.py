@@ -221,7 +221,7 @@ def test_drop_constraint():
     found, result = rules_of("ALTER TABLE orders DROP CONSTRAINT orders_pkey; "
                              "ALTER TABLE orders ADD CONSTRAINT orders_pkey PRIMARY KEY (id)")
     gm023 = next(f for f in result["findings"] if f["rule"] == "GM023")
-    assert ("GM023", "info") in found and "replaced later" in gm023["message"]
+    assert ("GM023", "info") in found and "adds a constraint" in gm023["message"]
 
 
 def test_new_table_in_the_same_migration_is_not_locked():
@@ -414,3 +414,53 @@ def test_mcp_tool(state):
     data = asyncio.run(call({"sql": "ALTER TABLE t ADD COLUMN x int NOT NULL"}))
     assert data["status"] == "block" and data["dialect"] == "postgres" and data["findings"][0]["rule"] == "GM001"
     assert asyncio.run(call({"sql": "CREATE INDEX IF NOT EXISTS i ON t (a)", "dialect": "snowflake"}))["status"] == "ok"
+
+
+@pytest.mark.parametrize("sql, table", [
+    ("VACUUM(FULL) orders", "orders"),
+    ('vacuum full verbose analyze public."Orders"', "public.orders"),
+    ("-- tidy up\nVACUUM FULL orders /* all of it */", "orders"),
+    ("CLUSTER VERBOSE orders USING ix", "orders"),
+    ("REINDEX (VERBOSE) TABLE public.orders", "public.orders"),
+    ("REINDEX INDEX ix", None),
+])
+def test_blocking_maintenance_spellings(sql, table):
+    found, result = rules_of(sql)
+    assert found == [("GM013", "error")] and result["findings"][0].get("table") == table
+
+
+@pytest.mark.parametrize("sql", [
+    "VACUUM (FULL off, ANALYZE) orders",
+    "REINDEX (CONCURRENTLY) TABLE orders",
+    "GRANT SELECT ON t TO public_reader",
+    "SET search_path = a, b",
+    "CREATE MATERIALIZED VIEW IF NOT EXISTS v AS SELECT 1 WITH NO DATA; REFRESH MATERIALIZED VIEW v",
+    "CREATE TABLE IF NOT EXISTS n (id bigint primary key); "
+    "ALTER TABLE n ADD COLUMN IF NOT EXISTS u uuid DEFAULT gen_random_uuid(); LOCK n; CLUSTER n USING x",
+])
+def test_postgres_commands_without_a_finding(sql):
+    found, result = rules_of(sql)
+    assert found == [] and "unchecked" not in result
+
+
+def test_lock_table_names_every_table():
+    _, result = rules_of("LOCK TABLE a, ONLY b IN SHARE ROW EXCLUSIVE MODE NOWAIT")
+    assert sorted(f["table"] for f in result["findings"]) == ["a", "b"]
+
+
+def test_grant_to_public_in_a_schema():
+    assert rules_of("GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO PUBLIC")[0] == [("GM021", "error")]
+    assert rules_of("GRANT USAGE ON SCHEMA public TO app, PUBLIC")[0] == [("GM021", "warn")]
+
+
+def test_small_primary_key_knows_the_type_and_the_engine():
+    sql = "CREATE TABLE IF NOT EXISTS t (id smallint PRIMARY KEY)"
+    assert "32,767" in rules_of(sql)[1]["findings"][0]["message"]
+    for dialect in ("sqlite", "snowflake", "bigquery"):  # a whole number is 64 bits or more there
+        assert rules_of("CREATE TABLE IF NOT EXISTS t (id integer PRIMARY KEY)", dialect)[0] == []
+
+
+def test_rewrites_follow_the_table_size():
+    def info(refs):
+        return {r: {"rows": 50} for r in refs}
+    assert migrations.lint_sql("VACUUM FULL tiny", "postgres", info)["findings"][0]["severity"] == "info"

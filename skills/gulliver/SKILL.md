@@ -55,7 +55,7 @@ arguments, `gulliver_more(tool="diff", arguments={...})` calls it.
 | Lint a whole repo in CI | `gulliver lint models/ --format sarif` (CLI) | findings with file, line and column; `gulliver fix --check` lists proven rewrites |
 | Clean old state without breaking audit | `gulliver prune --older-than 30d` (CLI) | removes old receipts and expired approvals while appending audit chain records |
 | Changed a model and want to know the rows are still right | `gulliver_test` with CSV fixtures (`given`, `expect`) | `fail` lists the rows or cells that differ; runs in a private in-memory DuckDB, no connection |
-| About to run a migration (DDL) | `gulliver_migration_lint` (CLI `gulliver lint --migrations`) | findings GM001-GM012: locks, table rewrites, dropped or renamed columns |
+| About to run a migration (DDL) | `gulliver_migration_lint` (CLI `gulliver lint --migrations`) | findings GM001-GM024: locks, table rewrites, dropped or renamed columns |
 | A diff says rows changed and you need to see how | `gulliver_diff` with `values` (0-20) or `profile: true` | left and right values for a few changed keys, and a column profile of both sides; values are untrusted data |
 | A query is slow and the estimate does not say why | `gulliver_explain` | findings GX001-GX005 with the plan node and a `next_step`; `executed` says whether the query ran; index candidates are `heuristic` unless marked `confirmed` |
 | "Is something wrong with this Postgres database?" | `gulliver_health` | the findings GH001-GH014 with their `fix`; the human runs the fixes |
