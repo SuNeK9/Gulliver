@@ -31,6 +31,7 @@ RULES = {
     "GH012": "replication-lag",
     "GH013": "constraint-not-validated",
     "GH014": "table-without-primary-key",
+    "GH016": "blocked_sessions",
 }
 MB = 1024 * 1024
 INT4_MAX = 2_147_483_647
@@ -263,11 +264,21 @@ def _no_primary_key(run: Run) -> list[dict[str, Any]]:
                "whether a column can be one.") for table, n in rows]
 
 
+def _blocked_sessions(run: Run) -> list[dict[str, Any]]:
+    rows = run("""SELECT b.pid, b.state, extract(epoch FROM now() - b.query_start)::bigint, count(*)
+        FROM pg_stat_activity a CROSS JOIN LATERAL unnest(pg_blocking_pids(a.pid)) AS bp(pid)
+        JOIN pg_stat_activity b ON b.pid = bp.pid
+        GROUP BY b.pid, b.state, b.query_start ORDER BY count(*) DESC LIMIT 20""")
+    return [_f("GH016", "warn", f"pid {pid}",
+               f"Session {pid} ({state}) has been busy for {secs}s and {waiting} session(s) are waiting for its lock.",
+               f"SELECT pg_cancel_backend({pid});") for pid, state, secs, waiting in rows]
+
 CHECKS: dict[str, Callable[[Run], list[dict[str, Any]]]] = {
     "invalid_indexes": _invalid_indexes, "duplicate_indexes": _duplicate_indexes, "unused_indexes": _unused_indexes,
     "foreign_keys": _foreign_keys, "connections": _connections, "transactions": _transactions,
     "wraparound": _wraparound, "dead_rows": _dead_rows, "statistics": _never_analyzed, "sequences": _sequences,
     "cache": _cache, "replication": _replication, "constraints": _constraints, "primary_keys": _no_primary_key,
+    "blocked_sessions": _blocked_sessions,
 }
 _ORDER = {"error": 0, "warn": 1, "info": 2}
 

@@ -65,6 +65,15 @@ def test_sequence_limits(last, kind, severity):
     assert [f["severity"] for f in found] == ([severity] if severity else [])
 
 
+def test_blocked_sessions_reports_the_blocker():
+    found = health._blocked_sessions(_run([(42, "idle in transaction", 120, 3)]))
+    assert [(f["rule"], f["name"], f["severity"], f["object"]) for f in found] == [
+        ("GH016", "blocked_sessions", "warn", "pid 42")]
+    assert "120s" in found[0]["message"] and "3 session(s)" in found[0]["message"]
+    assert found[0]["fix"] == "SELECT pg_cancel_backend(42);"
+    assert health._blocked_sessions(_run([])) == []
+
+
 def test_connections():
     assert health._connections(_run([(50, 97, 1)])) == []
     assert health._connections(_run([(80, 97, 1)]))[0]["severity"] == "warn"
