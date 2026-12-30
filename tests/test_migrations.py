@@ -65,6 +65,7 @@ def rules_of(sql, dialect="postgres", **kw):
     ("ALTER TABLE orders ADD COLUMN IF NOT EXISTS x bigserial", "GM014", "warn"),
     ("ALTER TABLE orders DROP CONSTRAINT orders_pkey", "GM023", "warn"),
     ("ALTER TABLE orders DROP CONSTRAINT IF EXISTS orders_fkey CASCADE", "GM023", "warn"),
+    ("ALTER TABLE orders ADD COLUMN IF NOT EXISTS note text", "GM024", "info"),
 ])
 def test_each_rule_fires(sql, rule, severity):
     found, result = rules_of(sql)
@@ -99,6 +100,8 @@ def test_each_rule_fires(sql, rule, severity):
     "ALTER TABLE orders ALTER COLUMN a DROP DEFAULT",
 ])
 def test_safe_forms_are_clean(sql):
+    if sql.startswith("ALTER TABLE"):
+        sql = "SET lock_timeout = '5s'; " + sql
     found, result = rules_of(sql)
     assert found == [] and result["status"] == "ok"
 
@@ -232,7 +235,7 @@ def test_new_table_in_the_same_migration_is_not_locked():
 
 def test_lock_rules_are_postgres_only():
     sql = "CREATE INDEX IF NOT EXISTS i ON t (a); ALTER TABLE t ALTER COLUMN a SET NOT NULL; ALTER TABLE t DROP COLUMN b"
-    assert [r for r, _ in rules_of(sql, "postgres")[0]] == ["GM002", "GM007", "GM003", "GM006"]
+    assert [r for r, _ in rules_of(sql, "postgres")[0]] == ["GM002", "GM007", "GM003", "GM024", "GM006"]
     assert [r for r, _ in rules_of(sql, "snowflake")[0]] == ["GM003", "GM006"]
     assert [r for r, _ in rules_of(sql, "bigquery")[0]] == ["GM003", "GM006"]
 
@@ -240,17 +243,23 @@ def test_lock_rules_are_postgres_only():
 def test_transactions():
     found, result = rules_of("BEGIN; ALTER TABLE a ADD COLUMN IF NOT EXISTS x int; "
                              "ALTER TABLE b ADD COLUMN IF NOT EXISTS y int; COMMIT")
-    assert found == [("GM010", "warn")] and "2 existing tables (a, b)" in result["findings"][0]["message"]
+    assert found == [("GM010", "warn"), ("GM024", "info")] \
+        and "2 existing tables (a, b)" in result["findings"][0]["message"]
     assert result["findings"][0]["statement"] == 1
     found, result = rules_of("START TRANSACTION; ALTER TABLE a ADD COLUMN IF NOT EXISTS x int; "
                              "UPDATE a SET x = 1 WHERE id < 5; COMMIT;")
-    assert found == [("GM010", "warn")] and "rewrites data (statement 3)" in result["findings"][0]["message"]
-    # one table, no backfill: a short transaction
-    assert rules_of("BEGIN; ALTER TABLE a ADD COLUMN IF NOT EXISTS x int; COMMIT")[0] == []
+    assert found == [("GM010", "warn"), ("GM024", "info")] \
+        and "rewrites data (statement 3)" in result["findings"][0]["message"]
+    # one table, no backfill: a short transaction (and the info lock_timeout hint)
+    assert rules_of("BEGIN; ALTER TABLE a ADD COLUMN IF NOT EXISTS x int; COMMIT")[0] \
+        == [("GM024", "info")]
+    assert rules_of("SET lock_timeout = '5s'; BEGIN; ALTER TABLE a ADD COLUMN IF NOT EXISTS x int; COMMIT")[0] == []
     # the same statements without a transaction, and a transaction that never closes
-    assert rules_of("ALTER TABLE a ADD COLUMN IF NOT EXISTS x int; ALTER TABLE b ADD COLUMN IF NOT EXISTS y int")[0] == []
+    assert rules_of("ALTER TABLE a ADD COLUMN IF NOT EXISTS x int; ALTER TABLE b ADD COLUMN IF NOT EXISTS y int")[0] \
+        == [("GM024", "info")]
     assert rules_of("BEGIN; ALTER TABLE a ADD COLUMN IF NOT EXISTS x int; "
-                    "ALTER TABLE b ADD COLUMN IF NOT EXISTS y int")[0] == [("GM010", "warn")]
+                    "ALTER TABLE b ADD COLUMN IF NOT EXISTS y int")[0] \
+        == [("GM010", "warn"), ("GM024", "info")]
     found, _ = rules_of("BEGIN; CREATE INDEX CONCURRENTLY IF NOT EXISTS i ON t (a); COMMIT")
     assert found == [("GM011", "error")]
     assert rules_of("BEGIN; ROLLBACK TO SAVEPOINT s; COMMIT")[0] == []
@@ -328,7 +337,8 @@ def test_file_lint_detects_a_migration_file_and_never_goes_above_warn(tmp_path, 
     (tmp_path / "migrations" / "0001_add_x.sql").write_text(MIGRATION, encoding="utf-8")
     result = lint_paths(["migrations"], dialect="postgres")
     got = [(f["rule"], f["severity"], f["position"]["line"]) for f in result["findings"]]
-    assert sorted(got) == [("GM001", "warn", 2), ("GM006", "info", 2), ("GV001", "warn", 5), ("GV002", "warn", 5)]
+    assert sorted(got) == [("GM001", "warn", 2), ("GM006", "info", 2), ("GM024", "info", 2),
+                           ("GV001", "warn", 5), ("GV002", "warn", 5)]
     assert result["status"] == "warn" and result["failing"] == 0   # an error-level rule, capped: still passes
     assert [f["rule"] for f in result["ignored_findings"]] == ["GM002", "GM006"]
     off = lint_paths(["migrations"], dialect="postgres", config=LintConfig(migrations="off"))
@@ -340,9 +350,10 @@ def test_file_lint_asked_for_uses_full_severity_and_config(tmp_path, state, monk
     (tmp_path / "ddl.sql").write_text(MIGRATION, encoding="utf-8")
     on = lint_paths(["ddl.sql"], config=LintConfig(migrations="on"))
     assert ("GM001", "error") in [(f["rule"], f["severity"]) for f in on["findings"]] and on["status"] == "block"
-    config = lint_config_from_mapping({"migrations": True, "disable": ["GM001", "not-idempotent"],
+    config = lint_config_from_mapping({"migrations": True, "disable": ["GM001", "not-idempotent",
+                                                                  "missing-lock-timeout"],
                                        "severity": {"GM012": "error"}})
-    assert config.migrations == "on" and config.disable == {"GM001", "GM006"}
+    assert config.migrations == "on" and config.disable == {"GM001", "GM006", "GM024"}
     assert not [f for f in lint_paths(["ddl.sql"], config=config)["findings"] if f["rule"].startswith("GM")]
     with pytest.raises(ConfigError, match="migrations"):
         lint_config_from_mapping({"migrations": "sometimes"})
