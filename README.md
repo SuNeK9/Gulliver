@@ -710,6 +710,7 @@ the freshness of this run with the check's own last runs, kept in `.gulliver/che
 median/MAD band fails as `anomaly_volume`, `anomaly_null_rate` or `anomaly_freshness`. No warehouse table is
 written and no extra query runs. Details:
 [docs/features/anomaly-checks.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/anomaly-checks.md).
+More options and examples: [docs/features/check.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/check.md).
 
 ### Test: unit-test a model on fixture rows
 
