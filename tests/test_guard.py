@@ -39,6 +39,7 @@ DIGITALOCEAN_TOKEN = "dop_v1_" + "0123456789abcdef" * 4
 LINEAR_KEY = "lin_api_" + "a1" * 20
 NOTION_KEY = "ntn_" + "a1" * 23
 DOCKERHUB_TOKEN = "dckr_pat_" + "a1_" * 9
+VAULT_TOKEN = "hvs." + "a1" * 45
 
 
 @pytest.fixture
@@ -118,6 +119,8 @@ def test_value_validators():
     assert guard.category_from_value(NOTION_KEY[:-1]) is None
     assert guard.category_from_value(DOCKERHUB_TOKEN) == "api_key"
     assert guard.category_from_value("dckr_pat_" + ("a1_" * 9)[:26]) is None
+    assert guard.category_from_value(VAULT_TOKEN) == "api_key"
+    assert guard.category_from_value("hvs." + ("a1" * 45)[:89]) is None
     assert guard.category_from_value("postgresql://app:hunter2secret@db.internal:5432/prod") == "credential_url"
     assert guard.category_from_value("postgres://user:password@localhost/test") == "credential_url"
     assert guard.category_from_value("mysql://root:secret123@127.0.0.1:3306/app_db") == "credential_url"
@@ -596,4 +599,11 @@ def test_dockerhub_token_shapes_masked_in_text():
     text = f"key is {DOCKERHUB_TOKEN} and text"
     masked, found = guard._redact_secret_shapes(text, "mask", b"salt")
     assert "[masked:api_key]" in masked and DOCKERHUB_TOKEN not in masked
+    assert found == ["api_key"]
+
+
+def test_vault_token_shapes_masked_in_text():
+    text = f"key is {VAULT_TOKEN} and text"
+    masked, found = guard._redact_secret_shapes(text, "mask", b"salt")
+    assert "[masked:api_key]" in masked and VAULT_TOKEN not in masked
     assert found == ["api_key"]
