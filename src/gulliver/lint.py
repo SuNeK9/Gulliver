@@ -38,6 +38,7 @@ RULES = {
     "GV018": "count-for-existence",
     "GV019": "having-on-group-column",
     "GV020": "null-comparison",
+    "GV033": "or-across-columns",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
@@ -582,6 +583,40 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).",
                 comparison)
 
+    # GV033 or-across-columns: OR of equalities on different columns cannot use one index.
+    for select in tree.find_all(exp.Select):
+        where = select.args.get("where")
+        if where is None:
+            continue
+        parts = _or_parts(where.this)
+        if len(parts) < 2:
+            continue
+        cols: list[exp.Column] = []
+        ok = True
+        for part in parts:
+            part = part.unnest()
+            if not isinstance(part, exp.EQ):
+                ok = False
+                break
+            left, right = part.this, part.expression
+            if isinstance(left, exp.Column) and isinstance(right, exp.Literal):
+                cols.append(left)
+            elif isinstance(right, exp.Column) and isinstance(left, exp.Literal):
+                cols.append(right)
+            else:
+                ok = False
+                break
+        if not ok:
+            continue
+        keys = {(c.table.lower(), c.name.lower()) for c in cols}
+        if len(keys) < 2:
+            continue
+        names = ", ".join(c.sql(dialect=dialect) for c in cols)
+        add("GV033", "info",
+            f"OR over different columns ({names}) usually cannot use one index, so the engine may read the whole table.",
+            "Split it into two queries with UNION ALL (add AND <first column> IS DISTINCT FROM <first value> "
+            "to the second half, because a row that matches both would come back twice).", where.this)
+
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
         where = select.args.get("where")
@@ -818,3 +853,10 @@ def summarize(findings: list[Finding]) -> dict[str, int]:
     for f in findings:
         out[f.severity] += 1
     return out
+
+
+def _or_parts(node: exp.Expression) -> list[exp.Expression]:
+    node = node.unnest()
+    if isinstance(node, exp.Or):
+        return _or_parts(node.this) + _or_parts(node.expression)
+    return [node]

@@ -81,6 +81,12 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
               "Move it to WHERE: the engine then filters rows before it groups them.", "none"),
     "GV020": ("warn", "An equality or inequality comparison with literal NULL gives NULL, never true.",
               "Use IS NULL / IS NOT NULL (or IS NOT DISTINCT FROM if you want NULL = NULL to match).", "none"),
+    "GV033": ("info",
+              'An OR of equalities on different columns usually cannot use one index, so the '
+              'engine may read the whole table.',
+              'Split it into two queries with UNION ALL (add AND <first column> IS DISTINCT '
+              'FROM <first value> to the second half, because a row that matches both would '
+              'come back twice).', 'none'),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "

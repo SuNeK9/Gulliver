@@ -640,3 +640,29 @@ def test_having_on_group_column_is_listed_with_rule_metadata():
     assert rule["default_severity"] == "info"
     assert rule["autofix"] == "none"
     assert "WHERE" in rule["fix"]
+
+
+@pytest.mark.parametrize("sql", [
+    "select id from events where user_id = 5 or email = 'x' limit 10",
+    "select id from events where (a = 1 or b = 2) limit 10",
+    "select id from events where a = 1 or b = 'x' or c = 3 limit 10",
+])
+def test_gv033_or_across_columns_is_info(sql):
+    assert rules(sql)["GV033"] == "info"
+
+
+@pytest.mark.parametrize("sql", [
+    "select id from events where user_id = 5 or user_id = 6 limit 10",
+    "select id from events where a = 1 and b = 2 limit 10",
+    "select id from events where a > 1 or b = 2 limit 10",
+    "select id from events where lower(a) = 'x' or b = 2 limit 10",
+])
+def test_gv033_or_across_columns_stays_quiet(sql):
+    assert "GV033" not in rules(sql)
+
+
+def test_gv033_fix_mentions_union_all_duplicates():
+    from gulliver.lint import lint as _lint
+    stmt = classify("select id from events where user_id = 5 or email = 'x' limit 10")
+    finding, = [f for f in _lint(stmt.select) if f.rule == "GV033"]
+    assert "UNION ALL" in finding.fix and "IS DISTINCT FROM" in finding.fix
