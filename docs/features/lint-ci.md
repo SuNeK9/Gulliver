@@ -25,6 +25,8 @@ gulliver rules [--json]                                 # every rule: id, name, 
 
 gulliver fix --check models/                            # exit 2 when a same-rows rewrite exists
 gulliver fix --write models/ -c warehouse               # apply same-rows rewrites in place, nothing else
+
+gulliver lsp                                             # stdio language server: diagnostics in your editor
 ```
 
 `gulliver lint` with one SQL string (or `-f file.sql`, or stdin) works exactly as before. A value that
@@ -39,6 +41,24 @@ and exits 1, so create the report folder first (`mkdir -p reports`). This holds 
 
 Exit codes: `0` nothing at or above `fail_on`, `2` at least one finding fails the check (or, for
 `fix --check`, a rewrite is available), `1` a path or the config is wrong.
+
+## Editor diagnostics (`gulliver lsp`)
+
+`gulliver lsp` speaks LSP over stdin/stdout (Content-Length framing), with no database connection and no
+model call. It handles `initialize`, `textDocument/didOpen`, `didChange`, `didSave` and `didClose`, and
+publishes `textDocument/publishDiagnostics` with the same findings, positions, inline ignores and `[lint]`
+config as `gulliver lint FILE`; each diagnostic carries the rule id and a link to its documentation.
+`--dialect` overrides the dialect from `[lint]` (default `duckdb`).
+
+Two editor setups:
+
+- **VS Code** — add a small extension that launches `gulliver lsp` on `languages: ['sql']` over stdio
+  (for example with `vscode-languageclient`). No server package is needed; `gulliver` must be on `PATH`.
+- **Neovim** — with `nvim-lspconfig`, register a custom server whose `cmd = {'gulliver', 'lsp'}` and
+  `filetypes = {'sql'}`, then call `vim.lsp.enable('gulliver')`.
+
+Measured on 2026-12-30 with Gulliver 0.9.0 on Windows: a 1,000-line SQL buffer with 1,000 statements
+produced 2,000 diagnostics in 0.883 s (see `tests/test_lsp.py`).
 
 ## Example
 
