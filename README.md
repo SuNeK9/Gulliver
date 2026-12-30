@@ -651,7 +651,6 @@ and, on billed engines, compares dry-run bytes, telling you when you need to par
 turn fewer rows into less money. Prove the result with `gulliver diff`. Details:
 [docs/features/incremental.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/incremental.md).
 turn fewer rows into less money. Prove the result with `gulliver diff`.
-[Try the demo and see when to keep the full rebuild](docs/features/incremental.md).
 
 ### Check: data quality in one scan
 
