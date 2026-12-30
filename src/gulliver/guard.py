@@ -163,6 +163,7 @@ API_KEY_RE = re.compile(
     r"|shp(?:at|ca|pa|ss)_[0-9a-fA-F]{32}"
     r"|do[opr]_v1_[0-9a-fA-F]{64}"
     r"|lin_api_[A-Za-z0-9]{40}|ntn_[A-Za-z0-9]{46}"
+    r"|dckr_pat_[A-Za-z0-9_-]{27}"
     r")(?![A-Za-z0-9])")
 PRIVATE_KEY_RE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)")
 CREDENTIAL_URL_RE = re.compile(
