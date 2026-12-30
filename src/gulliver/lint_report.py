@@ -95,6 +95,8 @@ RULE_DOCS: dict[str, tuple[str, str, str, str]] = {
                       "compared with itself (amount = amount). Every row comes back and the query looks filtered.",
               "Remove the always-true OR branch or use AND. For x = x use x IS NOT NULL if you mean to drop NULLs.",
               "none"),
+    "GV023": ("warn", 'Two contradictory comparisons on one column in the same AND filter can never match a row.',
+              'Remove the contradictory condition, or check the values you compare.', 'none'),
     "GV900": ("warn", "Gulliver could not parse a statement (dialect, or dbt Jinja it cannot render), so it was not "
                       "checked. Only in file lint.", "Set the dialect, or simplify the Jinja.", "none"),
     "GV901": ("warn", "A `gulliver: ignore` comment that ignores nothing: always for an unreadable rule list "

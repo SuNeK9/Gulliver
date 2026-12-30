@@ -760,3 +760,32 @@ def test_always_true_filter_is_listed_with_rule_metadata():
     assert rule["name"] == "always-true-filter"
     assert rule["default_severity"] == "warn"
     assert rule["autofix"] == "none"
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from events where status = 'a' and status = 'b'",
+    "select count(*) from events where amount > 10 and amount < 5",
+    "select count(*) from events where amount >= 5 and amount < 5",
+    "select count(*) from events where e.status = 'a' and e.status = 'b'",
+])
+def test_gv023_always_false_filter_warns(sql):
+    assert rules(sql)["GV023"] == "warn"
+
+
+@pytest.mark.parametrize("sql", [
+    "select count(*) from events where status = 'a' and amount = 1",
+    "select count(*) from events where amount > 5 and amount < 10",
+    "select count(*) from events where status = 'a' or status = 'b'",
+    "select count(*) from events where lower(status) = 'a' and lower(status) = 'b'",
+    "select count(*) from events where amount > 10 and amount_param < 5",
+])
+def test_gv023_always_false_filter_stays_quiet(sql):
+    assert "GV023" not in rules(sql)
+
+
+def test_gv023_is_documented():
+    from gulliver.lint_report import rules as rule_docs
+
+    rule, = [r for r in rule_docs() if r["rule"] == "GV023"]
+    assert rule["name"] == "always-false-filter"
+    assert rule["default_severity"] == "warn"

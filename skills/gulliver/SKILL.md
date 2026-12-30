@@ -98,6 +98,7 @@ and returns a counterexample when rows differ; a test is not a proof, so labels 
 | GV015 fan-trap | aggregate the many side in a subquery first, then join |
 | GV016 order-by-random | for random row sampling, consider TABLESAMPLE / USING SAMPLE; check engine semantics |
 | GV019 having-on-group-column | move the condition to `WHERE` so rows are filtered before they are grouped; no autofix |
+| GV023 always-false-filter | check contradictory comparisons on one column |
 | GV020 null-comparison | use `IS NULL` / `IS NOT NULL`, or `IS NOT DISTINCT FROM` for NULL-safe equality; no autofix because results change |
 | GV024 limit-without-order | add `ORDER BY` before paging with `LIMIT ... OFFSET ...`, or use keyset pagination (`WHERE id > last_id ORDER BY id LIMIT n`); no autofix |
 | GV025 unordered-row-number | add `ORDER BY` inside `OVER (...)` (or use a named window with one); no autofix |
