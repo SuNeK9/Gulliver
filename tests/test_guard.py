@@ -793,3 +793,27 @@ def test_german_name_detection(name, category):
 @pytest.mark.parametrize("name", ["telefon_provider", "passwort_policy", "nachname_count", "strassenname"])
 def test_german_name_detection_negatives(name):
     assert guard.category_from_name(name) is None
+
+
+@pytest.mark.parametrize("name,category", [
+    ("nombre", "person_name"),
+    ("apellido", "person_name"),
+    ("apellidos", "person_name"),
+    ("fecha_nacimiento", "dob"),
+    ("telefono", "phone"),
+    ("celular", "phone"),
+    ("movil", "phone"),
+    ("direccion", "address"),
+    ("domicilio", "address"),
+    ("calle", "address"),
+    ("contrasena", "password"),
+    ("correo", "email"),
+    ("correo_electronico", "email"),
+])
+def test_spanish_name_detection(name, category):
+    assert guard.category_from_name(name) == category
+
+
+@pytest.mark.parametrize("name", ["fecha_entrega", "telefono_provider", "correo_verified", "apellido_count"])
+def test_spanish_name_detection_negatives(name):
+    assert guard.category_from_name(name) is None
