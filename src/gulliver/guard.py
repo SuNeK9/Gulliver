@@ -215,6 +215,16 @@ def bsn_valid(text: str) -> bool:
     return total % 11 == 0
 
 
+def dni_valid(text: str) -> bool:
+    s = text.strip().upper()
+    if re.fullmatch(r"\d{8}[A-Z]", s):
+        num = int(s[:8])
+    elif re.fullmatch(r"[XYZ]\d{7}[A-Z]", s):
+        num = int({"X": "0", "Y": "1", "Z": "2"}[s[0]] + s[1:8])
+    else:
+        return False
+    return s[-1] == "TRWAGMYFPDXBNJZSQVHLCKE"[num % 23]
+
 def phone_valid(text: str) -> bool:
     s = text.strip()
     if not s.startswith("+"):
@@ -257,6 +267,8 @@ def category_from_value(value: Any, patterns: tuple[custom_patterns.Pattern, ...
         return "card"
     if bsn_valid(s):
         return "bsn"
+    if dni_valid(s):
+        return "ssn"
     if phone_valid(s):
         return "phone"
     if ip_valid(s):
