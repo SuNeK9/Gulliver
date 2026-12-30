@@ -740,6 +740,12 @@ written and no extra query runs. Details:
 [docs/features/anomaly-checks.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/anomaly-checks.md).
 More options and examples: [docs/features/check.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/check.md).
 
+### Receipt: proof of what ran and what it cost
+
+Every gated call writes a receipt: the SQL, estimate, rehearsal, budget verdict, approval and predicted vs actual.
+`gulliver receipt` shows one, and `gulliver audit verify` checks the hash chain. Details:
+[docs/features/receipts.md](https://github.com/laaielichter/Gulliver/blob/main/docs/features/receipts.md).
+
 ### Test: unit-test a model on fixture rows
 
 ```bash
