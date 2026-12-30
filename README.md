@@ -1004,6 +1004,10 @@ Plan findings from `gulliver explain` are GX001-GX005 ([docs/features/explain.md
 
 ## CLI reference
 
+Shell completion: `eval "$(gulliver completion bash)"` for bash, or run `gulliver completion zsh` or
+`gulliver completion fish` and load the output (`gulliver completion fish | source`). The script comes from the
+parser, so commands and options stay in date.
+
 ```
 gulliver status                       connections, budget, spend today (and your own, under caller)
 gulliver inspect [TABLE] [--limit 25] [--sensitive] [--scan N]   limit: 1-200 (ignored with TABLE); scan: 0-1000, 0 disables scanning

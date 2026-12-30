@@ -542,6 +542,11 @@ def _main(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
 
             print(json.dumps(export_tools(args.format, args.toolset), indent=2))
             return 0
+        if args.command == "completion":
+            from .cli_extra import completion_script
+
+            print(completion_script(parser, args.shell), end="")
+            return 0
         if args.command == "mcp":
             from .mcp_server import main as mcp_main
 
