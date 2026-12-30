@@ -39,9 +39,12 @@ RULES = {
     "GV019": "having-on-group-column",
     "GV020": "null-comparison",
     "GV024": "limit-without-order",
+    "GV025": "unordered-row-number",
 }
 
 DEEP_OFFSET_THRESHOLD = 10_000
+
+WINDOW_RANKING_FUNCTIONS = (exp.RowNumber, exp.Rank, exp.DenseRank, exp.Lag, exp.Lead, exp.FirstValue, exp.LastValue)
 
 
 @dataclass
@@ -597,6 +600,30 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
                 "LIMIT with OFFSET but no ORDER BY can repeat or skip rows between pages.",
                 "ORDER BY a unique key, or page with keyset pagination: WHERE id > <last id> ORDER BY id LIMIT n.",
                 select.args["offset"])
+
+    # GV025 unordered-row-number: ranking window functions without ORDER BY pick an arbitrary row
+    for select in tree.find_all(exp.Select):
+        definitions = select.args.get("windows") or []
+        named = {d.this.name.lower(): bool(d.args.get("order"))
+                 for d in definitions if isinstance(d.this, exp.Identifier)}
+        for window in select.find_all(exp.Window):
+            if window.find_ancestor(exp.Select) is not select:
+                continue
+            if any(window is d for d in definitions):
+                continue
+            if not isinstance(window.this, WINDOW_RANKING_FUNCTIONS):
+                continue
+            if window.args.get("order"):
+                continue
+            alias = window.args.get("alias")
+            ref = getattr(alias, "name", str(alias) if alias else "").lower()
+            if ref and named.get(ref):
+                continue
+            function = window.this.sql(dialect=dialect)
+            add("GV025", "warn",
+                f"{function} uses a window without ORDER BY, so the engine picks an arbitrary row.",
+                "Add ORDER BY inside OVER (...) (or use a named window that has one) to make the result deterministic.",
+                window)
 
     # GV003 cartesian-join / GV008 non-equi-join
     for select in tree.find_all(exp.Select):
