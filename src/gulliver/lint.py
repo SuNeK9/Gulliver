@@ -616,8 +616,7 @@ def lint(statement_tree: exp.Expression, dialect: str = "duckdb",
         if where is None:
             continue
         condition = where.this.unnest()
-        if isinstance(condition, exp.Or):
-            if any(_is_true_constant(part, dialect) for part in _or_parts(condition)):
+        if isinstance(condition, exp.Or) and any(_is_true_constant(part, dialect) for part in _or_parts(condition)):
                 add("GV022", "warn",
                     "This WHERE has an OR branch that is always true, so the whole filter lets every row through.",
                     "Remove the always-true OR branch, or combine the conditions with AND.", where)
